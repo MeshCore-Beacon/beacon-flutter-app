@@ -156,6 +156,8 @@ class NodePollerSection extends StatelessWidget {
     final slots = object(claim['slots']);
     int n(String key) => (number(slots[key]) ?? 0).round();
     final seats = pollerSeats(slots);
+    // Minutes between polls of a target; older servers and firmware leave it out.
+    final interval = number(claim['pollIntervalMinutes'])?.round();
     final notOffered = seats
         .where((s) => s == PollerSeatKind.notOffered)
         .length;
@@ -304,6 +306,13 @@ class NodePollerSection extends StatelessWidget {
                     : 'nodePoller.notAccepting',
               ),
             ),
+            if (interval != null && interval > 0)
+              line(
+                trKey('nodePoller.pollInterval'),
+                interval % 60 == 0
+                    ? trKey('nodePoller.everyHours', count: interval ~/ 60)
+                    : trKey('nodePoller.everyMinutes', count: interval),
+              ),
             line(
               trKey('nodePoller.readings24h'),
               formatCount(number(data['readings24h'])?.roundToDouble() ?? 0),

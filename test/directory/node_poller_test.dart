@@ -327,6 +327,36 @@ void main() {
     expect(find.text('0 / 8', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('the poll interval shows only when the claim reports one', (
+    tester,
+  ) async {
+    Json withInterval(Object? minutes) {
+      final data = answer();
+      return {
+        ...data,
+        'claim': {...object(data['claim']), 'pollIntervalMinutes': minutes},
+      };
+    }
+
+    await pump(tester, withInterval(60));
+    expect(
+      find.text('Poll interval every hour', findRichText: true),
+      findsOneWidget,
+    );
+    await pump(tester, withInterval(45));
+    expect(
+      find.text('Poll interval every 45 min', findRichText: true),
+      findsOneWidget,
+    );
+    await pump(tester, withInterval(null));
+    expect(
+      find.textContaining('Poll interval', findRichText: true),
+      findsNothing,
+    );
+    await pump(tester, answer(max: 12, own: 5, requested: 4, free: 3));
+    expect(find.bySemanticsLabel('9 of 12 slots used'), findsOneWidget);
+  });
+
   testWidgets('a large readings count is shortened', (tester) async {
     await pump(tester, {...answer(), 'readings24h': 14732});
     expect(
