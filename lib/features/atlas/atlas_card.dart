@@ -513,14 +513,14 @@ class _AtlasCardState extends State<AtlasCard> {
       if (pin.isNode) ...[
         if (type.isNotEmpty)
           nodeTypeChip(context, type, type.toUpperCase(), c.muted),
-        if (node != null && isForeignPoller(node))
-          foreignPollerChip()
-        else if (node?['isPoller'] == true)
-          pollerChip(),
         if (node?['isObserver'] == true ||
             node?['isPoller'] == true ||
             id != null)
           observerChip(),
+        if (node != null && isForeignPoller(node))
+          foreignPollerChip()
+        else if (node?['isPoller'] == true)
+          pollerChip(),
       ],
     ];
     final title = ConstrainedBox(

@@ -196,7 +196,7 @@ void main() {
     await pump({'id': 'node-1', 'nodeTypeName': 'repeater'});
     expect(find.text('POLLER'), findsNothing);
   });
-  testWidgets('node panel chips run type, poller, observer, scope, caution', (
+  testWidgets('node panel chips run type, observer, poller, scope, caution', (
     tester,
   ) async {
     Future<void> pump(Map<String, dynamic> node) async {
@@ -236,8 +236,8 @@ void main() {
     });
     final order = [
       'chip-type-sensor',
-      'chip-poller',
       'chip-observer',
+      'chip-poller',
       'chip-scope',
       'chip-caution-Possibly foreign',
     ];

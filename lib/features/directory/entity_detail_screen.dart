@@ -975,15 +975,15 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
             textOf(d['nodeTypeName'], tr('Unknown')).toUpperCase(),
             colors.muted,
           ),
-          if (isForeignPoller(d))
-            foreignPollerChip()
-          else if (d['isPoller'] == true)
-            pollerChip(),
           // A poller is always an observer; isObserver or a linked radio also counts.
           if (d['isPoller'] == true ||
               d['isObserver'] == true ||
               linkedObserverId != null)
             observerChip(),
+          if (isForeignPoller(d))
+            foreignPollerChip()
+          else if (d['isPoller'] == true)
+            pollerChip(),
           if (textOf(d['defaultScope']).isNotEmpty)
             NodeChip(
               key: const ValueKey('chip-scope'),

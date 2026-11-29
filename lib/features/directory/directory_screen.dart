@@ -1309,18 +1309,18 @@ class _DirectoryScreenState extends State<DirectoryScreen>
                         padding: const EdgeInsets.only(right: 4),
                         child: line(age(r['lastSeen']), color: muted),
                       ),
-                    if (isForeignPoller(r))
-                      foreignPollerChip(iconOnly: true)
-                    else if (r['isPoller'] == true)
-                      pollerChip(iconOnly: true),
-                    if (r['isObserver'] == true || r['isPoller'] == true)
-                      observerChip(iconOnly: true),
                     nodeTypeChip(
                       context,
                       r['nodeTypeName'],
                       textOf(r['nodeTypeName'], tr('Unknown')).toUpperCase(),
                       BeaconColors.of(context).muted,
                     ),
+                    if (r['isObserver'] == true || r['isPoller'] == true)
+                      observerChip(iconOnly: true),
+                    if (isForeignPoller(r))
+                      foreignPollerChip(iconOnly: true)
+                    else if (r['isPoller'] == true)
+                      pollerChip(iconOnly: true),
                   ],
                 ),
               ),
