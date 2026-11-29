@@ -149,15 +149,7 @@ class NodePollerSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         section(trKey('nodePoller.slots'), [
-          if (badges.isNotEmpty) ...[
-            // On the right, where the repeater cards carry their tags.
-            Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(spacing: 6, runSpacing: 6, children: badges),
-            ),
-            const SizedBox(height: 8),
-          ],
-          ..._summary(claim, stale, colors),
+          ..._summary(claim, stale, colors, badges),
         ]),
         section(trKey('nodePoller.targets'), [
           if (targets.isEmpty)
@@ -170,7 +162,7 @@ class NodePollerSection extends StatelessWidget {
                 children: [
                   for (final (i, t) in targets.indexed) ...[
                     if (i > 0) const SizedBox(height: 8),
-                    _card(t, colors),
+                    _card(t, colors, claim['foreign'] == true),
                   ],
                 ],
               ),
@@ -202,7 +194,13 @@ class NodePollerSection extends StatelessWidget {
     ),
   );
 
-  List<Widget> _summary(Json claim, bool stale, BeaconColors colors) {
+  // badges sit right of the count, where the repeater cards carry their tags.
+  List<Widget> _summary(
+    Json claim,
+    bool stale,
+    BeaconColors colors,
+    List<Widget> badges,
+  ) {
     // A foreign observer takes no requests here, so its request seats mean nothing.
     final foreign = claim['foreign'] == true;
     final slots = object(claim['slots']);
@@ -235,39 +233,46 @@ class NodePollerSection extends StatelessWidget {
     Widget line(String title, String value) => _line(title, value, colors);
     return [
       Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
         children: [
-          Text.rich(
-            TextSpan(
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
-                TextSpan(text: '${n('used')}'),
-                TextSpan(
-                  text: ' / ${n('max')}',
-                  style: TextStyle(color: colors.dim),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '${n('used')}'),
+                      TextSpan(
+                        text: ' / ${n('max')}',
+                        style: TextStyle(color: colors.dim),
+                      ),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontFamily: _mono,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: colors.bright,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    trKey('nodePoller.slotsUsed'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: _mono,
+                      fontSize: 12,
+                      color: colors.muted,
+                    ),
+                  ),
                 ),
               ],
             ),
-            style: TextStyle(
-              fontFamily: _mono,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: colors.bright,
-            ),
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              trKey('nodePoller.slotsUsed'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: _mono,
-                fontSize: 12,
-                color: colors.muted,
-              ),
-            ),
-          ),
+          for (final b in badges) ...[const SizedBox(width: 6), b],
         ],
       ),
       const SizedBox(height: 8),
@@ -431,11 +436,12 @@ class NodePollerSection extends StatelessWidget {
     );
   }
 
-  Widget _card(Json t, BeaconColors colors) => LayoutBuilder(
-    builder: (context, box) => _cardBody(t, colors, box.maxWidth),
+  // A foreign claim's targets are all unassigned here, so the role tag is left off.
+  Widget _card(Json t, BeaconColors colors, bool foreign) => LayoutBuilder(
+    builder: (context, box) => _cardBody(t, colors, box.maxWidth, foreign),
   );
 
-  Widget _cardBody(Json t, BeaconColors colors, double width) {
+  Widget _cardBody(Json t, BeaconColors colors, double width, bool foreign) {
     final name = textOf(t['name']);
     final nodeId = textOf(t['nodeId']);
     final open = onOpenNode;
@@ -547,25 +553,26 @@ class NodePollerSection extends StatelessWidget {
                               colors.normal,
                               fill: colors.muted.withValues(alpha: .12),
                             ),
-                      switch (role) {
-                        'poller' => _tag(
-                          trKey('nodePoller.rolePoller'),
-                          pollerColor,
-                          border: pollerColor.withValues(alpha: .55),
-                        ),
-                        'standby' => _tag(
-                          _fill('nodePoller.roleStandby', {
-                            'rank': number(t['rank'])?.round() ?? '',
-                          }).trim(),
-                          colors.normal,
-                          border: colors.border,
-                        ),
-                        _ => _tag(
-                          trKey('nodePoller.roleUnassigned'),
-                          colors.dim,
-                          border: colors.borderSubtle,
-                        ),
-                      },
+                      if (!foreign)
+                        switch (role) {
+                          'poller' => _tag(
+                            trKey('nodePoller.rolePoller'),
+                            pollerColor,
+                            border: pollerColor.withValues(alpha: .55),
+                          ),
+                          'standby' => _tag(
+                            _fill('nodePoller.roleStandby', {
+                              'rank': number(t['rank'])?.round() ?? '',
+                            }).trim(),
+                            colors.normal,
+                            border: colors.border,
+                          ),
+                          _ => _tag(
+                            trKey('nodePoller.roleUnassigned'),
+                            colors.dim,
+                            border: colors.borderSubtle,
+                          ),
+                        },
                       if (signed) _signedTag(colors.success),
                     ],
                   ),

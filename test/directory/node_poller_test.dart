@@ -717,6 +717,35 @@ void main() {
       },
     );
 
+    testWidgets('a foreign claim\'s cards carry no role tag', (tester) async {
+      final base = answer(
+        own: 1,
+        requested: 0,
+        free: 0,
+        accepts: false,
+        targets: [target(role: 'unassigned')],
+      );
+      await pump(tester, base);
+      expect(find.text('NOT ASSIGNED'), findsOneWidget);
+      await pump(tester, withClaim({'foreign': true}, base));
+      // Every target of a foreign claim is unassigned here, so the tag says nothing.
+      expect(find.text('NOT ASSIGNED'), findsNothing);
+      expect(find.text('OWN'), findsOneWidget);
+    });
+
+    testWidgets('the claim\'s Signed chip sits right of the slot count', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': true}));
+      final chip = tester.getRect(find.byKey(const ValueKey('chip-signed')));
+      final count = tester.getRect(find.text('slots used'));
+      expect(chip.left, greaterThan(count.right));
+      expect(
+        chip.center.dy,
+        inInclusiveRange(count.top - 12, count.bottom + 12),
+      );
+    });
+
     testWidgets('no claim but foreign readings: the tag and the count', (
       tester,
     ) async {
