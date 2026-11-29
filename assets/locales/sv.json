@@ -1746,6 +1746,12 @@
       "conflict": "Servern avböjde begäran. Ladda om och försök igen.",
       "via": "Via {{brokers}}",
       "readingsOnly": "skickar bara mätvärden"
+    },
+    "pollerReading": {
+      "rssi": "RSSI",
+      "signed": "signerat",
+      "signedLabel": "Signerat mätvärde",
+      "signedExplain": "Det här mätvärdet signerades av observatören med dess egen nyckel, och den här sajten kontrollerade signaturen. Det bekräftar att det verkligen kom från den här observatören och inte ändrades på vägen hit."
     }
   }
 }

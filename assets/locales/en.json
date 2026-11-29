@@ -1746,6 +1746,12 @@
       "conflict": "The server turned this request down. Reload and try again.",
       "via": "Via {{brokers}}",
       "readingsOnly": "sends readings only"
+    },
+    "pollerReading": {
+      "rssi": "RSSI",
+      "signed": "signed",
+      "signedLabel": "Signed reading",
+      "signedExplain": "This reading was signed by the observer with its own key, and this site checked the signature. That confirms it really came from this observer and wasn't changed on the way here."
     }
   }
 }

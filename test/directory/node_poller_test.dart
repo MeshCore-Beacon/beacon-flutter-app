@@ -24,6 +24,10 @@ Json target({
   double? evidenceSnr,
   int evidenceCount = 0,
   int? latestReadingAt,
+  int? latestReadingRssi,
+  bool latestReadingSigned = false,
+  // Servers before reply RSSI and signed readings leave both keys out.
+  bool oldServer = false,
 }) => {
   'nodeId': nodeId,
   'publicKey': publicKey,
@@ -39,6 +43,10 @@ Json target({
   'evidenceSnr': evidenceSnr,
   'evidenceCount': evidenceCount,
   'latestReadingAt': latestReadingAt,
+  if (!oldServer) ...{
+    'latestReadingRssi': latestReadingRssi,
+    'latestReadingSigned': latestReadingSigned,
+  },
 };
 
 Json answer({
@@ -74,6 +82,7 @@ void main() {
     WidgetTester tester,
     Json data, {
     double width = 375,
+    double textScale = 1,
   }) async {
     final opened = <String>[];
     tester.view.physicalSize = Size(width, 3000);
@@ -82,6 +91,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: BeaconTheme.all.first.data,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: ListView(
             padding: const EdgeInsets.all(16),
@@ -312,8 +326,147 @@ void main() {
     await pump(tester, answer(targets: [target(claimedSnr: -4.5)]));
     expect(colorOf(tester, '-4.50'), c.danger);
 
+    // No SNR and no RSSI: both stats show the placeholder.
     await pump(tester, answer(targets: [target()]));
-    expect(find.text('—'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
+  });
+
+  group('reply RSSI and signed readings', () {
+    testWidgets('RSSI sits between SNR and Reading, uncoloured', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              claimedSnr: 11.25,
+              latestReadingAt: now - 21 * minute,
+              latestReadingRssi: -87,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('-87'), findsOneWidget);
+      expect(colorOf(tester, '-87'), colors(tester).normal);
+      double x(String text) => tester.getTopLeft(find.text(text)).dx;
+      expect(x('SNR'), lessThan(x('RSSI')));
+      expect(x('RSSI'), lessThan(x('READING')));
+
+      await pump(
+        tester,
+        answer(targets: [target(claimedSnr: -4.5, latestReadingRssi: -112)]),
+      );
+      expect(colorOf(tester, '-112'), colors(tester).normal);
+    });
+
+    testWidgets('a null or missing RSSI shows the placeholder', (tester) async {
+      await pump(tester, answer(targets: [target(claimedSnr: 7.5)]));
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+      await pump(
+        tester,
+        answer(targets: [target(claimedSnr: 7.5, oldServer: true)]),
+      );
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+    });
+
+    testWidgets('the signed mark shows only for a signed reading', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(latestReadingAt: now - 21 * minute),
+            target(
+              publicKey: 'old',
+              latestReadingAt: now - 21 * minute,
+              oldServer: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('✓ signed'), findsNothing);
+
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              latestReadingAt: now - 21 * minute,
+              latestReadingSigned: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('✓ signed'), findsOneWidget);
+      expect(colorOf(tester, '✓ signed'), colors(tester).success);
+      // It follows the reading time, beside it or wrapped below it.
+      final time = tester.getRect(find.text('21m ago'));
+      final mark = tester.getTopLeft(find.text('✓ signed'));
+      expect(mark.dx > time.right || mark.dy >= time.bottom, isTrue);
+    });
+
+    testWidgets('the signed mark has a label and a tap explains it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final opened = await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              latestReadingAt: now - 21 * minute,
+              latestReadingSigned: true,
+            ),
+          ],
+        ),
+      );
+      final node = tester.getSemantics(find.bySemanticsLabel('Signed reading'));
+      expect(node.hint, contains('checked the signature'));
+      await tester.tap(find.text('✓ signed'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // The tap explains the mark; it does not open the repeater.
+      expect(opened, isEmpty);
+      expect(
+        find.text(
+          'This reading was signed by the observer with its own key, and this '
+          'site checked the signature. That confirms it really came from this '
+          "observer and wasn't changed on the way here.",
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+      handle.dispose();
+    });
+
+    testWidgets('four stats and the mark fit a 320 pt phone, large text too', (
+      tester,
+    ) async {
+      for (final scale in [1.0, 1.5, 2.0]) {
+        await pump(
+          tester,
+          answer(
+            targets: [
+              target(
+                lastOk: now - 400 * 24 * 60 * minute,
+                latestReadingAt: now - 400 * 24 * 60 * minute,
+                claimedSnr: -12.75,
+                latestReadingRssi: -120,
+                latestReadingSigned: true,
+              ),
+            ],
+          ),
+          width: 320,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull, reason: 'text scale $scale');
+        expect(find.text('✓ signed'), findsOneWidget);
+      }
+    });
   });
 
   testWidgets('empty states', (tester) async {

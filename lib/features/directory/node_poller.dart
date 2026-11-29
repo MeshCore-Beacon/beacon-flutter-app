@@ -41,6 +41,11 @@ String _snr(dynamic value) {
   return n == null ? '—' : n.toStringAsFixed(2);
 }
 
+String _rssi(dynamic value) {
+  final n = number(value);
+  return n == null ? '—' : '${n.round()}';
+}
+
 /// A slot in the seat meter, also the swatch in its legend.
 class PollerSeat extends StatelessWidget {
   const PollerSeat(this.kind, {super.key, this.height = 12});
@@ -213,12 +218,14 @@ class NodePollerSection extends StatelessWidget {
       children: [
         SizedBox(width: 12, child: PollerSeat(kind, height: 8)),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(
-            fontFamily: _mono,
-            fontSize: 11,
-            color: colors.muted,
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontFamily: _mono,
+              fontSize: 11,
+              color: colors.muted,
+            ),
           ),
         ),
       ],
@@ -397,6 +404,35 @@ class NodePollerSection extends StatelessWidget {
     };
   }
 
+  /// The reading's signature checked out; a tap explains it, as the Signed chip does.
+  Widget _signedMark(Color green) {
+    final text = trKey('pollerReading.signedExplain');
+    return Tooltip(
+      key: const ValueKey('reading-signed'),
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: trKey('pollerReading.signedLabel'),
+        hint: text,
+        excludeSemantics: true,
+        child: Text(
+          '✓ ${trKey('pollerReading.signed')}',
+          maxLines: 1,
+          style: TextStyle(
+            fontFamily: _mono,
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: green,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _card(Json t, BeaconColors colors) => LayoutBuilder(
     builder: (context, box) => _cardBody(t, colors, box.maxWidth),
   );
@@ -410,39 +446,55 @@ class NodePollerSection extends StatelessWidget {
     final state = _state(t, colors);
     final snr = number(t['claimedSnr']);
     final evidence = (number(t['evidenceCount']) ?? 0).round();
-    Widget stat(String title, String value, Color color) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: _mono,
-              fontSize: 9,
-              letterSpacing: .5,
-              color: colors.dim,
-            ),
+    final signal = snr == null
+        ? colors.normal
+        : snr >= 10
+        ? colors.success
+        : snr >= 5
+        ? colors.warning
+        : colors.danger;
+    final signed = t['latestReadingSigned'] == true;
+    Widget stat(String title, String value, Color color, {Widget? mark}) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: _mono,
+                  fontSize: 9,
+                  letterSpacing: .5,
+                  color: colors.dim,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Wrap(
+                spacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: _mono,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: color,
+                    ),
+                  ),
+                  ?mark,
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: _mono,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-    Widget ago(String title, dynamic value) => value == null
-        ? stat(title, trKey('nodePoller.never'), colors.dim)
-        : stat(title, age(value), colors.normal);
+        );
+    Widget ago(String title, dynamic value, {Widget? mark}) => value == null
+        ? stat(title, trKey('nodePoller.never'), colors.dim, mark: mark)
+        : stat(title, age(value), colors.normal, mark: mark);
     final onTap = nodeId.isEmpty || open == null ? null : () => open(nodeId);
     final shown = name.isEmpty ? shortKey(t['publicKey']) : name;
     return InkWell(
@@ -564,20 +616,21 @@ class NodePollerSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ago(trKey('nodePoller.lastReply'), t['lastOk']),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                stat(trKey('nodePoller.snr'), _snr(t['claimedSnr']), signal),
+                const SizedBox(width: 8),
+                // Uncoloured: the SNR beside it is the claim's, not this reading's.
                 stat(
-                  trKey('nodePoller.snr'),
-                  _snr(t['claimedSnr']),
-                  snr == null
-                      ? colors.normal
-                      : snr >= 10
-                      ? colors.success
-                      : snr >= 5
-                      ? colors.warning
-                      : colors.danger,
+                  trKey('pollerReading.rssi'),
+                  _rssi(t['latestReadingRssi']),
+                  colors.normal,
                 ),
-                const SizedBox(width: 10),
-                ago(trKey('nodePoller.reading'), t['latestReadingAt']),
+                const SizedBox(width: 8),
+                ago(
+                  trKey('nodePoller.reading'),
+                  t['latestReadingAt'],
+                  mark: signed ? _signedMark(colors.success) : null,
+                ),
               ],
             ),
             const SizedBox(height: 7),
