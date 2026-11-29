@@ -1744,7 +1744,8 @@
       "continue": "Continue",
       "foreignPoller": "An observer this site doesn't manage already checks this repeater.",
       "conflict": "The server turned this request down. Reload and try again.",
-      "via": "Via {{brokers}}"
+      "via": "Via {{brokers}}",
+      "readingsOnly": "sends readings only"
     }
   }
 }

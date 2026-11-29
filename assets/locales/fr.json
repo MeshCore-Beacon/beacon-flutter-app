@@ -1795,7 +1795,8 @@
       "continue": "Continuer",
       "foreignPoller": "Un observateur que ce site ne gère pas interroge déjà ce répéteur.",
       "conflict": "Le serveur a refusé cette demande. Rechargez et réessayez.",
-      "via": "Via {{brokers}}"
+      "via": "Via {{brokers}}",
+      "readingsOnly": "envoie seulement des relevés"
     }
   }
 }

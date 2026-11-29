@@ -78,8 +78,9 @@ void main() {
     String? telemetryForeign,
     Map<String, dynamic>? poller,
     void Function(String, String)? onOpen,
+    double width = 800,
   }) async {
-    tester.view.physicalSize = const Size(800, 6000);
+    tester.view.physicalSize = Size(width, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final tokens = MemoryTokenStore();
@@ -468,6 +469,43 @@ void main() {
       await tester.tap(find.text('Lakeside'));
       expect(opened, ['observerPoller:obs-lake']);
     });
+
+    for (final width in [800.0, 320.0]) {
+      testWidgets('entries show Signed and a readings-only note ($width)', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          readings: true,
+          width: width,
+          foreign: [
+            {...lakeside, 'name': 'Lakeside_Ridge_Observer_Long_Name'},
+            {
+              'observerId': 'obs-local',
+              'name': 'Local One',
+              'pollHost': null,
+              'signed': false,
+              'claimed': false,
+              'latestReadingAt': null,
+            },
+          ],
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('SIGNED'), findsOneWidget);
+        expect(find.text('FOREIGN'), findsNWidgets(2));
+        expect(find.text('sends readings only'), findsOneWidget);
+        // The signed, claimed entry gets no note.
+        expect(find.textContaining('other.example.org'), findsOneWidget);
+        expect(
+          find.textContaining('sends readings only · other'),
+          findsNothing,
+        );
+        await tester.tap(find.text('SIGNED'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('checked the signature'), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 13));
+      });
+    }
 
     testWidgets('a poller and a foreign observer say it is checked twice', (
       tester,

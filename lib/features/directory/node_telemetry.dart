@@ -455,6 +455,8 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
                       style: TextStyle(fontSize: 13, color: colors.primary),
                     ),
                     if ([
+                          if (f['claimed'] == false)
+                            trKey('foreignObservers.readingsOnly'),
                           textOf(f['pollHost']),
                           if (f['latestReadingAt'] != null)
                             age(f['latestReadingAt']),
@@ -471,6 +473,10 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               ),
             ),
             const SizedBox(width: 8),
+            if (f['signed'] == true) ...[
+              signedChip(colors.success),
+              const SizedBox(width: 4),
+            ],
             foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
           ],
         ),

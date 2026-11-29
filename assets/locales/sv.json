@@ -1744,7 +1744,8 @@
       "continue": "Fortsätt",
       "foreignPoller": "En observatör som den här sajten inte hanterar kontrollerar redan den här repeatern.",
       "conflict": "Servern avböjde begäran. Ladda om och försök igen.",
-      "via": "Via {{brokers}}"
+      "via": "Via {{brokers}}",
+      "readingsOnly": "skickar bara mätvärden"
     }
   }
 }
