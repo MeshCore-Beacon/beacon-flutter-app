@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:beacon/core/json.dart';
 import 'package:beacon/core/theme.dart';
 import 'package:beacon/features/directory/node_chips.dart';
 import 'package:beacon/features/directory/node_poller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const minute = 60000;
@@ -24,6 +27,10 @@ Json target({
   double? evidenceSnr,
   int evidenceCount = 0,
   int? latestReadingAt,
+  int? latestReadingRssi,
+  bool latestReadingSigned = false,
+  // Servers before reply RSSI and signed readings leave both keys out.
+  bool oldServer = false,
 }) => {
   'nodeId': nodeId,
   'publicKey': publicKey,
@@ -39,6 +46,10 @@ Json target({
   'evidenceSnr': evidenceSnr,
   'evidenceCount': evidenceCount,
   'latestReadingAt': latestReadingAt,
+  if (!oldServer) ...{
+    'latestReadingRssi': latestReadingRssi,
+    'latestReadingSigned': latestReadingSigned,
+  },
 };
 
 Json answer({
@@ -67,6 +78,19 @@ Json answer({
   'targets': targets,
 };
 
+/// Real widths: the test font draws every glyph a full em wide.
+Future<void> _realFonts() async {
+  for (final (family, file) in [
+    ('Inter', 'assets/fonts/Inter.ttf'),
+    ('JetBrainsMono', 'assets/fonts/JetBrainsMono.ttf'),
+  ]) {
+    final bytes = File(file).readAsBytesSync();
+    await (FontLoader(
+      family,
+    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+  }
+}
+
 void main() {
   setUpAll(BeaconTheme.load);
 
@@ -74,6 +98,7 @@ void main() {
     WidgetTester tester,
     Json data, {
     double width = 375,
+    double textScale = 1,
   }) async {
     final opened = <String>[];
     tester.view.physicalSize = Size(width, 3000);
@@ -82,6 +107,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: BeaconTheme.all.first.data,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: ListView(
             padding: const EdgeInsets.all(16),
@@ -312,8 +342,201 @@ void main() {
     await pump(tester, answer(targets: [target(claimedSnr: -4.5)]));
     expect(colorOf(tester, '-4.50'), c.danger);
 
+    // No SNR and no RSSI: both stats show the placeholder.
     await pump(tester, answer(targets: [target()]));
-    expect(find.text('—'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
+  });
+
+  group('reply RSSI and signed readings', () {
+    testWidgets('RSSI sits between SNR and Reading, uncoloured', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              claimedSnr: 11.25,
+              latestReadingAt: now - 21 * minute,
+              latestReadingRssi: -87,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('-87'), findsOneWidget);
+      expect(colorOf(tester, '-87'), colors(tester).normal);
+      double x(String text) => tester.getTopLeft(find.text(text)).dx;
+      expect(x('SNR'), lessThan(x('RSSI')));
+      expect(x('RSSI'), lessThan(x('READING')));
+
+      await pump(
+        tester,
+        answer(targets: [target(claimedSnr: -4.5, latestReadingRssi: -112)]),
+      );
+      expect(colorOf(tester, '-112'), colors(tester).normal);
+    });
+
+    testWidgets('a null or missing RSSI shows the placeholder', (tester) async {
+      await pump(tester, answer(targets: [target(claimedSnr: 7.5)]));
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+      await pump(
+        tester,
+        answer(targets: [target(claimedSnr: 7.5, oldServer: true)]),
+      );
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+    });
+
+    const signedTag = ValueKey('reading-signed');
+
+    testWidgets('a signed reading gets a Signed chip beside Own', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(latestReadingAt: now - 21 * minute),
+            target(
+              publicKey: 'old',
+              latestReadingAt: now - 21 * minute,
+              oldServer: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.byKey(signedTag), findsNothing);
+      expect(find.text('SIGNED'), findsNothing);
+
+      await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              latestReadingAt: now - 21 * minute,
+              latestReadingSigned: true,
+            ),
+          ],
+        ),
+      );
+      final chip = find.descendant(
+        of: find.byKey(signedTag),
+        matching: find.text('SIGNED'),
+      );
+      expect(chip, findsOneWidget);
+      expect(colorOf(tester, 'SIGNED'), colors(tester).success);
+      expect(find.textContaining('✓'), findsNothing);
+      // In the top-right tag group with Own and the role, not in the stat row.
+      final own = tester.getRect(find.text('OWN'));
+      final role = tester.getRect(find.text('POLLER'));
+      final at = tester.getRect(chip);
+      expect(at.top, lessThan(tester.getTopLeft(find.text('READING')).dy));
+      expect(at.left > role.right || at.top >= own.bottom, isTrue);
+      expect(find.text('21m ago'), findsOneWidget);
+    });
+
+    testWidgets('the Signed chip has a label and a tap explains it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final opened = await pump(
+        tester,
+        answer(
+          targets: [
+            target(
+              latestReadingAt: now - 21 * minute,
+              latestReadingSigned: true,
+            ),
+          ],
+        ),
+      );
+      final node = tester.getSemantics(find.bySemanticsLabel('Signed reading'));
+      expect(node.hint, contains('checked the signature'));
+      await tester.tap(find.byKey(signedTag));
+      await tester.pump(const Duration(milliseconds: 300));
+      // The tap explains the chip; it does not open the repeater.
+      expect(opened, isEmpty);
+      expect(
+        find.text(
+          'This reading was signed by the observer with its own key, and this '
+          'site checked the signature. That confirms it really came from this '
+          "observer and wasn't changed on the way here.",
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+      handle.dispose();
+    });
+
+    testWidgets('four stats fit a 320 pt phone, large text too', (
+      tester,
+    ) async {
+      for (final scale in [1.0, 1.5, 2.0]) {
+        await pump(
+          tester,
+          answer(
+            targets: [
+              target(
+                lastOk: now - 400 * 24 * 60 * minute,
+                latestReadingAt: now - 400 * 24 * 60 * minute,
+                claimedSnr: -12.75,
+                latestReadingRssi: -120,
+                latestReadingSigned: true,
+              ),
+            ],
+          ),
+          width: 320,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull, reason: 'text scale $scale');
+        expect(find.byKey(signedTag), findsOneWidget);
+      }
+    });
+
+    testWidgets('a long name with Own, role and Signed fits 320 pt', (
+      tester,
+    ) async {
+      await _realFonts();
+      for (final scale in [1.0, 1.5, 2.0]) {
+        for (final role in ['poller', 'standby', 'unassigned']) {
+          await pump(
+            tester,
+            answer(
+              targets: [
+                target(
+                  name: 'A very long repeater name that keeps going ' * 2,
+                  role: role,
+                  rank: 2,
+                  latestReadingAt: now - 21 * minute,
+                  latestReadingSigned: true,
+                ),
+              ],
+            ),
+            width: 320,
+            textScale: scale,
+          );
+          expect(tester.takeException(), isNull, reason: '$role at $scale');
+          final card = tester.getRect(
+            find.byKey(ValueKey('poller-target-${target()['publicKey']}')),
+          );
+          final name = tester.getRect(
+            find.textContaining('A very long repeater name'),
+          );
+          final tags = [
+            find.text('OWN'),
+            find.byKey(signedTag),
+          ].map(tester.getRect);
+          for (final tag in tags) {
+            expect(tag.right, lessThanOrEqualTo(card.right), reason: role);
+            expect(tag.left, greaterThan(name.right), reason: role);
+          }
+          // The name keeps room to show some of itself.
+          expect(name.width, greaterThan(40), reason: '$role at $scale');
+        }
+      }
+    });
   });
 
   testWidgets('empty states', (tester) async {
@@ -325,6 +548,36 @@ void main() {
     await pump(tester, answer(own: 0, requested: 0, free: 8));
     expect(find.text('It polls no repeaters yet.'), findsOneWidget);
     expect(find.text('0 / 8', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the poll interval shows only when the claim reports one', (
+    tester,
+  ) async {
+    Json withInterval(Object? minutes) {
+      final data = answer();
+      return {
+        ...data,
+        'claim': {...object(data['claim']), 'pollIntervalMinutes': minutes},
+      };
+    }
+
+    await pump(tester, withInterval(60));
+    expect(
+      find.text('Poll interval every hour', findRichText: true),
+      findsOneWidget,
+    );
+    await pump(tester, withInterval(45));
+    expect(
+      find.text('Poll interval every 45 min', findRichText: true),
+      findsOneWidget,
+    );
+    await pump(tester, withInterval(null));
+    expect(
+      find.textContaining('Poll interval', findRichText: true),
+      findsNothing,
+    );
+    await pump(tester, answer(max: 12, own: 5, requested: 4, free: 3));
+    expect(find.bySemanticsLabel('9 of 12 slots used'), findsOneWidget);
   });
 
   testWidgets('a large readings count is shortened', (tester) async {
@@ -402,5 +655,113 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     }
+  });
+
+  group('signed and foreign claims', () {
+    Json withClaim(Map<String, Object?> more, [Json? base]) {
+      final data = base ?? answer();
+      return {
+        ...data,
+        'claim': {...object(data['claim']), ...more},
+      };
+    }
+
+    testWidgets('a signed claim gets a green chip whose tap explains it', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': true, 'foreign': false}));
+      expect(find.text('SIGNED'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsNothing);
+      final chip = tester.widget<NodeChip>(
+        find.byKey(const ValueKey('chip-signed')),
+      );
+      expect(chip.color, colors(tester).success);
+      await tester.tap(find.text('SIGNED'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('checked the signature'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('no chip for an unsigned claim or an older server', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': false}));
+      expect(find.text('SIGNED'), findsNothing);
+      await pump(tester, answer());
+      expect(find.text('SIGNED'), findsNothing);
+      expect(find.text('FOREIGN'), findsNothing);
+    });
+
+    testWidgets(
+      'a foreign claim is not tagged again and hides the request seats',
+      (tester) async {
+        await pump(
+          tester,
+          withClaim({
+            'signed': true,
+            'foreign': true,
+          }, answer(own: 2, requested: 0, free: 0, accepts: false)),
+        );
+        // The header's Foreign poller chip already says it.
+        expect(find.text('SIGNED'), findsOneWidget);
+        expect(find.text('FOREIGN'), findsNothing);
+        expect(find.byKey(const ValueKey('chip-foreign')), findsNothing);
+        expect(find.text('2 own'), findsOneWidget);
+        expect(find.textContaining('requested'), findsNothing);
+        expect(find.textContaining('free'), findsNothing);
+        expect(find.textContaining('not offered'), findsNothing);
+        expect(
+          find.textContaining('Requests', findRichText: true),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('a foreign claim\'s cards carry no role tag', (tester) async {
+      final base = answer(
+        own: 1,
+        requested: 0,
+        free: 0,
+        accepts: false,
+        targets: [target(role: 'unassigned')],
+      );
+      await pump(tester, base);
+      expect(find.text('NOT ASSIGNED'), findsOneWidget);
+      await pump(tester, withClaim({'foreign': true}, base));
+      // Every target of a foreign claim is unassigned here, so the tag says nothing.
+      expect(find.text('NOT ASSIGNED'), findsNothing);
+      expect(find.text('OWN'), findsOneWidget);
+    });
+
+    testWidgets('the claim\'s Signed chip sits right of the slot count', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': true}));
+      final chip = tester.getRect(find.byKey(const ValueKey('chip-signed')));
+      final count = tester.getRect(find.text('slots used'));
+      expect(chip.left, greaterThan(count.right));
+      expect(
+        chip.center.dy,
+        inInclusiveRange(count.top - 12, count.bottom + 12),
+      );
+    });
+
+    testWidgets('no claim but foreign readings: the tag and the count', (
+      tester,
+    ) async {
+      await pump(tester, {
+        'claim': null,
+        'readings24h': 30,
+        'foreignReadings24h': 30,
+        'targets': [],
+      });
+      expect(find.byKey(const ValueKey('chip-foreign')), findsOneWidget);
+      expect(find.text('FOREIGN'), findsOneWidget);
+      expect(
+        find.text('Readings in 24 h 30', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('This radio has no polling claim.'), findsNothing);
+    });
   });
 }

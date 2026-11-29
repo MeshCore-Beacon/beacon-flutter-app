@@ -107,6 +107,9 @@ class Server {
     ],
   };
 
+  /// The telemetry answer's `foreign`; null leaves it out, as 2.3.0 does.
+  String? telemetryForeign;
+
   /// Answers /poller with a 500, like a server having a bad minute.
   bool pollerFails = false;
   List<Map<String, dynamic>> readings = [
@@ -148,7 +151,11 @@ class Server {
     if (path == '/nodes/$nodeId/polling') return pollingDoc;
     if (path == '/nodes/$nodeId/poller') return pollerDoc;
     if (path == '/nodes/$nodeId/telemetry') {
-      return {'polled': readings.isNotEmpty, 'points': readings};
+      return {
+        'polled': readings.isNotEmpty,
+        'foreign': ?telemetryForeign,
+        'points': readings,
+      };
     }
     if (path == '/nodes/$nodeId') return hill;
     if (path == '/nodes/$otherId') return ridge;
@@ -535,6 +542,25 @@ void main() {
       expect(find.text('Polled · 12m ago'), findsOneWidget);
       expect(find.text('by Roof'), findsOneWidget);
       expect(footerFresh(tester, 'Polled · 12m ago'), isTrue);
+      await close(tester);
+    });
+
+    testWidgets('foreign readings tag the card, none leaves it bare', (
+      tester,
+    ) async {
+      fake.telemetryForeign = 'some';
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes foreign readings'), findsOneWidget);
+      await close(tester);
+
+      fake.telemetryForeign = null;
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('Foreign source'), findsNothing);
       await close(tester);
     });
 
@@ -1523,6 +1549,24 @@ void main() {
     BeaconColors colors(WidgetTester tester) =>
         BeaconColors.of(tester.element(tile('claim')));
 
+    testWidgets('a signed foreign claim shows Signed, not Foreign again', (
+      tester,
+    ) async {
+      fake.pollerDoc = {
+        ...fake.pollerDoc!,
+        'claim': {
+          ...fake.pollerDoc!['claim'] as Map,
+          'signed': true,
+          'foreign': true,
+        },
+      };
+      await open(tester);
+      expect(find.text('SIGNED'), findsOneWidget);
+      // The header's Foreign poller chip names a foreign claim.
+      expect(find.text('FOREIGN'), findsNothing);
+      await close(tester);
+    });
+
     testWidgets('is offered to a poller from any view', (tester) async {
       await open(tester, view: null);
       expect(find.text('OBSERVATIONS'), findsOneWidget);
@@ -2064,6 +2108,39 @@ void main() {
       );
       await close(tester);
     });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a foreign poller gets one Foreign poller chip at $scale', (
+        tester,
+      ) async {
+        await realFont(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        fake.hill = {
+          ...fake.hill,
+          'name': 'A very long repeater name on a hill',
+          'isPoller': true,
+          'isForeignPoller': true,
+          'observerId': observerId,
+        };
+        await pump(tester, pins: [nodePin()], size: const Size(320, 800));
+        final chip = find.descendant(
+          of: find.byKey(tagRow),
+          matching: find.byKey(const ValueKey('chip-foreign-poller')),
+        );
+        expect(chip, findsOneWidget);
+        expect(find.byKey(pollerChip), findsNothing);
+        expect(find.text('FOREIGN'), findsNothing);
+        expect(find.text('FOREIGN POLLER'), findsOneWidget);
+        expect(tester.widget<NodeChip>(chip).dashed, isTrue);
+        final tip = tester.widget<Tooltip>(
+          find.descendant(of: chip, matching: find.byType(Tooltip)),
+        );
+        expect(tip.message, contains("doesn't manage"));
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    }
 
     testWidgets('an observing node gets the Observer tag', (tester) async {
       await pump(

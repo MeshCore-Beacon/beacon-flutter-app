@@ -1277,7 +1277,8 @@ void main() {
           matching: find.byKey(const ValueKey('chip-observer')),
         ),
       );
-      expect(poller.dx, lessThan(observer.dx));
+      // Type, then observer, then poller, as everywhere.
+      expect(observer.dx, lessThan(poller.dx));
       expect(
         find.byKey(const ValueKey('chip-caution-Possibly foreign')),
         findsOneWidget,

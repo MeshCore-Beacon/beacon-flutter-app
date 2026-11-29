@@ -60,7 +60,11 @@ String requestError(Object error) {
         return trKey('serverText.errors.requestNotFound');
       case 'observer_node':
         return trKey('observerMerge.errorObserverNode');
+      case 'foreign_poller':
+        return trKey('foreignObservers.foreignPoller');
     }
+    // A refusal this build has no words for still says it was refused.
+    if (error.status == 409) return trKey('foreignObservers.conflict');
   }
   return accountError(error);
 }

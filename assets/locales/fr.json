@@ -1720,6 +1720,11 @@
       "accepting": "acceptées",
       "notAccepting": "refusées",
       "readings24h": "Mesures en 24 h",
+      "pollInterval": "Intervalle",
+      "everyMinutes_one": "chaque minute",
+      "everyMinutes_other": "toutes les {{count}} min",
+      "everyHours_one": "toutes les heures",
+      "everyHours_other": "toutes les {{count}} h",
       "stale": "Aucune interrogation en cours. Dernière déclaration {{age}}.",
       "targets": "Répéteurs interrogés",
       "originOwn": "Propre",
@@ -1775,6 +1780,31 @@
       "openNode": "Ouvrir le nœud {{name}}",
       "openObserver": "Ouvrir l'observateur {{name}}",
       "pollerLoadFailed": "Impossible de charger l’interrogateur."
+    },
+    "foreignObservers": {
+      "tag": "Externe",
+      "explain": "Ces relevés viennent d'un observateur que ce site ne gère pas. Son propriétaire l'a peut-être réglé pour interroger ce répéteur lui-même, ou il est peut-être géré par un autre logiciel. Les relevés nous sont parvenus par un réseau partagé, donc nous les affichons, mais ce site ne décide pas quand cet observateur interroge le répéteur.",
+      "telemetryAll": "Source externe",
+      "telemetrySome": "Inclut des relevés externes",
+      "alsoReportedBy": "Aussi signalé par",
+      "alsoChecked": "Aussi interrogé par un observateur extérieur",
+      "signed": "Signé",
+      "signedExplain": "Cet observateur signe ses annonces d'interrogation avec sa propre clé, et ce site a vérifié la signature. Cela confirme que l'annonce vient bien de cet observateur et n'a pas été modifiée en chemin.",
+      "confirmTitle": "Demander la télémétrie ?",
+      "confirmBody": "Ce répéteur est déjà interrogé par un observateur que ce site ne gère pas. Son propriétaire l'a peut-être configuré lui-même, ou un autre logiciel le gère peut-être. Ses relevés s'affichent déjà ici. Demander la télémétrie fera aussi interroger le répéteur par un second observateur, ce qui ajoute du trafic sur le maillage. Continuer ?",
+      "continue": "Continuer",
+      "foreignPoller": "Un observateur que ce site ne gère pas interroge déjà ce répéteur.",
+      "conflict": "Le serveur a refusé cette demande. Rechargez et réessayez.",
+      "via": "Via {{brokers}}",
+      "readingsOnly": "envoie seulement des relevés"
+    },
+    "pollerReading": {
+      "rssi": "RSSI",
+      "signedLabel": "Mesure signée",
+      "signedExplain": "Cette mesure a été signée par l'observateur avec sa propre clé, et ce site a vérifié la signature. Cela confirme qu'elle vient bien de cet observateur et n'a pas été modifiée en chemin."
+    },
+    "foreignPollerChip": {
+      "label": "Interrogateur externe"
     }
   }
 }

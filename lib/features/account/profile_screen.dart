@@ -13,6 +13,7 @@ import '../../core/push.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../directory/directory_widgets.dart';
+import '../directory/foreign_source.dart' show sendAcknowledgingForeign;
 import '../directory/telemetry_request.dart';
 import 'account_errors.dart';
 import 'account_section.dart' show confirmAction;

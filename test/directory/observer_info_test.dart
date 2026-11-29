@@ -91,4 +91,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('four real broker names fit the Brokers row on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final seen = {'lastSeenAt': 1791109800000, 'lastPacketAt': 1791109800000};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: ObserverInfo(
+                data: {
+                  ...observerFixture,
+                  'brokers': [
+                    for (final name in [
+                      'chicago_mqtt',
+                      'letsmesh',
+                      'meshmapper',
+                      'ottawa_regional_mqtt',
+                    ])
+                      {'name': name, ...seen},
+                  ],
+                },
+                summary: const {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final name in ['chicago_mqtt', 'letsmesh', 'meshmapper']) {
+      expect(find.textContaining(name), findsOneWidget);
+    }
+    expect(find.textContaining('ottawa_regional_mqtt'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

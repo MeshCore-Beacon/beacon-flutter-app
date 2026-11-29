@@ -15,6 +15,7 @@ import '../analytics/observer_charts.dart';
 import '../atlas/atlas.dart' show resolveObserverNode;
 import '../atlas/atlas_widgets.dart' show AtlasSegmented;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'meshmapper_section.dart';
 import 'node_chips.dart';
 import 'node_poller.dart';
@@ -37,8 +38,13 @@ class EntityDetailScreen extends StatefulWidget {
     this.events,
     this.account,
     this.initialView,
+    this.offerPoller = false,
   });
   final String kind, id;
+
+  /// Offers the Poller view without `isPoller`, for a foreign observer, which
+  /// this server never makes its poller.
+  final bool offerPoller;
 
   /// `poller` opens a node on its Poller view once that is offered; a node
   /// that never offers it stays on Node.
@@ -110,7 +116,7 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   bool get pollerAsked =>
       linkedObserverId != null &&
-      detail?['isPoller'] == true &&
+      (detail?['isPoller'] == true || widget.offerPoller) &&
       pollingOn &&
       !pollerMissing;
 
@@ -297,7 +303,9 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
         setView('observer');
       }
       if (view == 'observer' && !observerStarted) unawaited(loadObserver());
-      if (!pollingOn && value['isPoller'] == true && linkedObserverId != null) {
+      if (!pollingOn &&
+          (value['isPoller'] == true || widget.offerPoller) &&
+          linkedObserverId != null) {
         unawaited(checkPolling());
       }
       if (entityKind == 'node') await loadNeighbors(g, fresh: fresh);
@@ -967,12 +975,15 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
             textOf(d['nodeTypeName'], tr('Unknown')).toUpperCase(),
             colors.muted,
           ),
-          if (d['isPoller'] == true) pollerChip(),
           // A poller is always an observer; isObserver or a linked radio also counts.
           if (d['isPoller'] == true ||
               d['isObserver'] == true ||
               linkedObserverId != null)
             observerChip(),
+          if (isForeignPoller(d))
+            foreignPollerChip()
+          else if (d['isPoller'] == true)
+            pollerChip(),
           if (textOf(d['defaultScope']).isNotEmpty)
             NodeChip(
               key: const ValueKey('chip-scope'),

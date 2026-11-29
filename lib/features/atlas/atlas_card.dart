@@ -8,6 +8,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../analytics/charts.dart';
+import '../directory/foreign_source.dart';
 import '../directory/node_chips.dart';
 import '../directory/node_poller.dart';
 import '../directory/node_telemetry.dart';
@@ -512,11 +513,14 @@ class _AtlasCardState extends State<AtlasCard> {
       if (pin.isNode) ...[
         if (type.isNotEmpty)
           nodeTypeChip(context, type, type.toUpperCase(), c.muted),
-        if (node?['isPoller'] == true) pollerChip(),
         if (node?['isObserver'] == true ||
             node?['isPoller'] == true ||
             id != null)
           observerChip(),
+        if (node != null && isForeignPoller(node))
+          foreignPollerChip()
+        else if (node?['isPoller'] == true)
+          pollerChip(),
       ],
     ];
     final title = ConstrainedBox(
@@ -1264,6 +1268,11 @@ class _AtlasCardState extends State<AtlasCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (telemetryForeignTag(telemetryForeign(object(feed?.data)))
+                case final NodeChip tag) ...[
+              Align(alignment: Alignment.centerLeft, child: tag),
+              const SizedBox(height: 10),
+            ],
             _TileGrid([
               for (var slot = 0; slot < _telemetryTileCount; slot++)
                 telemetryTile(tiles[slot], slot),
@@ -1354,6 +1363,14 @@ class _AtlasCardState extends State<AtlasCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            // A foreign claim is named by the header's Foreign poller chip.
+            if (claim?['signed'] == true) ...[
+              Align(
+                alignment: Alignment.centerRight,
+                child: signedChip(c.success),
+              ),
+              const SizedBox(height: 10),
+            ],
             _TileGrid([
               tile(
                 'slots',

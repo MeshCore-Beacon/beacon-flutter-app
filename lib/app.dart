@@ -680,8 +680,13 @@ class _BeaconHomeState extends State<BeaconHome> with WidgetsBindingObserver {
           )
         : EntityDetailScreen(
             // A poller is a node, opened on its Poller view; nodeObserver on its Observer view.
-            kind: kind == 'poller' || kind == 'nodeObserver' ? 'node' : kind,
-            initialView: kind == 'poller'
+            // observerPoller is a foreign observer, opened by observer id on its Poller view.
+            kind: kind == 'poller' || kind == 'nodeObserver'
+                ? 'node'
+                : kind == 'observerPoller'
+                ? 'observer'
+                : kind,
+            initialView: kind == 'poller' || kind == 'observerPoller'
                 ? 'poller'
                 : kind == 'nodeObserver'
                 ? 'observer'
@@ -692,6 +697,7 @@ class _BeaconHomeState extends State<BeaconHome> with WidgetsBindingObserver {
             onOpen: open,
             events: live.events,
             account: account,
+            offerPoller: kind == 'observerPoller',
           );
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }

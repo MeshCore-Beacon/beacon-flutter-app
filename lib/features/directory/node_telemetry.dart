@@ -10,6 +10,7 @@ import '../analytics/charts.dart';
 import '../analytics/transforms.dart';
 import '../atlas/atlas.dart' show hourMs;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'telemetry_request.dart';
 
 const _ranges = {'24h': '24h', '7d': '168h', '30d': '720h'};
@@ -211,6 +212,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       publicKey: widget.publicKey,
       onOpen: widget.onOpen,
       standalone: standalone,
+      foreignKnown: foreignReporters(polling).isNotEmpty,
     );
   }
 
@@ -231,9 +233,12 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     final points = rows(telemetry['points']);
     final poller = object(polling['poller']);
     final standbys = rows(polling['standbys']);
+    final foreign = foreignReporters(polling);
+    final foreignTag = telemetryForeignTag(telemetryForeign(telemetry));
     if (!failed &&
         points.isEmpty &&
         poller.isEmpty &&
+        foreign.isEmpty &&
         telemetry['polled'] != true) {
       return null;
     }
@@ -296,6 +301,11 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
             loadTelemetry();
           },
         ),
+        if (foreignTag != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Align(alignment: Alignment.centerLeft, child: foreignTag),
+          ),
         const SizedBox(height: 12),
         if (failed) ...[
           Text(
@@ -396,8 +406,80 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               ),
             ),
           ),
+        // Asked for by the owner: a repeater polled twice should say so.
+        if (poller.isNotEmpty && foreign.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: foreignChip(
+              key: const ValueKey('also-checked'),
+              label: trKey('foreignObservers.alsoChecked'),
+            ),
+          ),
+        if (foreign.isNotEmpty) ..._alsoReported(foreign, colors),
         _request(),
       ],
     );
   }
+
+  /// Foreign observers that check this node; never its poller or a standby.
+  List<Widget> _alsoReported(List<Json> foreign, BeaconColors colors) => [
+    Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
+      child: Text(
+        trKey('foreignObservers.alsoReportedBy'),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    for (final f in foreign)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                key: ValueKey('foreign-${textOf(f['observerId'])}'),
+                // Its Poller view shows what it says it checks.
+                onTap: textOf(f['observerId']).isEmpty
+                    ? null
+                    : () => widget.onOpen(
+                        'observerPoller',
+                        textOf(f['observerId']),
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      textOf(f['name'], tr('Unknown')),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: colors.primary),
+                    ),
+                    if ([
+                          if (f['claimed'] == false)
+                            trKey('foreignObservers.readingsOnly'),
+                          textOf(f['pollHost']),
+                          if (f['latestReadingAt'] != null)
+                            age(f['latestReadingAt']),
+                        ].where((p) => p.isNotEmpty).join(' · ')
+                        case final String line when line.isNotEmpty)
+                      Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: colors.muted),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (f['signed'] == true) ...[
+              signedChip(colors.success),
+              const SizedBox(width: 4),
+            ],
+            foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
+          ],
+        ),
+      ),
+  ];
 }

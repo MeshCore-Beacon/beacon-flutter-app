@@ -5,6 +5,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../atlas/atlas_widgets.dart' show formatCount;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'node_chips.dart';
 
 const _mono = 'JetBrainsMono';
@@ -38,6 +39,11 @@ String _fill(String key, Map<String, Object?> values) {
 String _snr(dynamic value) {
   final n = number(value);
   return n == null ? '—' : n.toStringAsFixed(2);
+}
+
+String _rssi(dynamic value) {
+  final n = number(value);
+  return n == null ? '—' : '${n.round()}';
 }
 
 /// A slot in the seat meter, also the swatch in its legend.
@@ -117,17 +123,34 @@ class NodePollerSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = BeaconColors.of(context);
     final claim = data['claim'] is Map ? object(data['claim']) : null;
+    final foreignReadings = (number(data['foreignReadings24h']) ?? 0).round();
     if (claim == null) {
+      // No claim but foreign readings: an observer that only sends readings.
+      if (foreignReadings > 0) {
+        return section(trKey('nodePoller.tab'), [
+          Align(alignment: Alignment.centerRight, child: foreignChip()),
+          const SizedBox(height: 4),
+          _line(
+            trKey('nodePoller.readings24h'),
+            formatCount(foreignReadings.toDouble()),
+            colors,
+          ),
+        ]);
+      }
       return section(trKey('nodePoller.slots'), [
         _note(trKey('nodePoller.noClaim'), colors),
       ]);
     }
     final stale = claim['live'] == false;
     final targets = rows(data['targets']);
+    // A foreign claim is named by the header's Foreign poller chip.
+    final badges = [if (claim['signed'] == true) signedChip(colors.success)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        section(trKey('nodePoller.slots'), _summary(claim, stale, colors)),
+        section(trKey('nodePoller.slots'), [
+          ..._summary(claim, stale, colors, badges),
+        ]),
         section(trKey('nodePoller.targets'), [
           if (targets.isEmpty)
             _note(trKey('nodePoller.noTargets'), colors)
@@ -139,7 +162,7 @@ class NodePollerSection extends StatelessWidget {
                 children: [
                   for (final (i, t) in targets.indexed) ...[
                     if (i > 0) const SizedBox(height: 8),
-                    _card(t, colors),
+                    _card(t, colors, claim['foreign'] == true),
                   ],
                 ],
               ),
@@ -152,10 +175,41 @@ class NodePollerSection extends StatelessWidget {
   Widget _note(String text, BeaconColors colors) =>
       Text(text, style: TextStyle(fontSize: 12, color: colors.muted));
 
-  List<Widget> _summary(Json claim, bool stale, BeaconColors colors) {
+  Widget _line(String title, String value, BeaconColors colors) => Padding(
+    padding: const EdgeInsets.only(top: 3),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$title ',
+            style: TextStyle(color: colors.dim),
+          ),
+          TextSpan(
+            text: value,
+            style: TextStyle(color: colors.normal),
+          ),
+        ],
+      ),
+      style: const TextStyle(fontFamily: _mono, fontSize: 12),
+    ),
+  );
+
+  // badges sit right of the count, where the repeater cards carry their tags.
+  List<Widget> _summary(
+    Json claim,
+    bool stale,
+    BeaconColors colors,
+    List<Widget> badges,
+  ) {
+    // A foreign observer takes no requests here, so its request seats mean nothing.
+    final foreign = claim['foreign'] == true;
     final slots = object(claim['slots']);
     int n(String key) => (number(slots[key]) ?? 0).round();
-    final seats = pollerSeats(slots);
+    final seats = pollerSeats(
+      foreign ? {'max': slots['max'], 'own': slots['own']} : slots,
+    );
+    // Minutes between polls of a target; older servers and firmware leave it out.
+    final interval = number(claim['pollIntervalMinutes'])?.round();
     final notOffered = seats
         .where((s) => s == PollerSeatKind.notOffered)
         .length;
@@ -164,69 +218,61 @@ class NodePollerSection extends StatelessWidget {
       children: [
         SizedBox(width: 12, child: PollerSeat(kind, height: 8)),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(
-            fontFamily: _mono,
-            fontSize: 11,
-            color: colors.muted,
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontFamily: _mono,
+              fontSize: 11,
+              color: colors.muted,
+            ),
           ),
         ),
       ],
     );
-    Widget line(String title, String value) => Padding(
-      padding: const EdgeInsets.only(top: 3),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '$title ',
-              style: TextStyle(color: colors.dim),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(color: colors.normal),
-            ),
-          ],
-        ),
-        style: const TextStyle(fontFamily: _mono, fontSize: 12),
-      ),
-    );
+    Widget line(String title, String value) => _line(title, value, colors);
     return [
       Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
         children: [
-          Text.rich(
-            TextSpan(
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
-                TextSpan(text: '${n('used')}'),
-                TextSpan(
-                  text: ' / ${n('max')}',
-                  style: TextStyle(color: colors.dim),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '${n('used')}'),
+                      TextSpan(
+                        text: ' / ${n('max')}',
+                        style: TextStyle(color: colors.dim),
+                      ),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontFamily: _mono,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: colors.bright,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    trKey('nodePoller.slotsUsed'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: _mono,
+                      fontSize: 12,
+                      color: colors.muted,
+                    ),
+                  ),
                 ),
               ],
             ),
-            style: TextStyle(
-              fontFamily: _mono,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: colors.bright,
-            ),
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              trKey('nodePoller.slotsUsed'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: _mono,
-                fontSize: 12,
-                color: colors.muted,
-              ),
-            ),
-          ),
+          for (final b in badges) ...[const SizedBox(width: 6), b],
         ],
       ),
       const SizedBox(height: 8),
@@ -261,15 +307,17 @@ class NodePollerSection extends StatelessWidget {
             PollerSeatKind.own,
             _fill('nodePoller.own', {'count': n('own')}),
           ),
-          legend(
-            PollerSeatKind.requested,
-            _fill('nodePoller.requested', {'count': n('requested')}),
-          ),
-          legend(
-            PollerSeatKind.free,
-            _fill('nodePoller.free', {'count': n('free')}),
-          ),
-          if (notOffered > 0)
+          if (!foreign) ...[
+            legend(
+              PollerSeatKind.requested,
+              _fill('nodePoller.requested', {'count': n('requested')}),
+            ),
+            legend(
+              PollerSeatKind.free,
+              _fill('nodePoller.free', {'count': n('free')}),
+            ),
+          ],
+          if (notOffered > 0 && !foreign)
             legend(
               PollerSeatKind.notOffered,
               _fill('nodePoller.notOffered', {'count': notOffered}),
@@ -296,14 +344,22 @@ class NodePollerSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            line(
-              trKey('nodePoller.requests'),
-              trKey(
-                claim['acceptsRequests'] == true
-                    ? 'nodePoller.accepting'
-                    : 'nodePoller.notAccepting',
+            if (!foreign)
+              line(
+                trKey('nodePoller.requests'),
+                trKey(
+                  claim['acceptsRequests'] == true
+                      ? 'nodePoller.accepting'
+                      : 'nodePoller.notAccepting',
+                ),
               ),
-            ),
+            if (interval != null && interval > 0)
+              line(
+                trKey('nodePoller.pollInterval'),
+                interval % 60 == 0
+                    ? trKey('nodePoller.everyHours', count: interval ~/ 60)
+                    : trKey('nodePoller.everyMinutes', count: interval),
+              ),
             line(
               trKey('nodePoller.readings24h'),
               formatCount(number(data['readings24h'])?.roundToDouble() ?? 0),
@@ -355,11 +411,37 @@ class NodePollerSection extends StatelessWidget {
     };
   }
 
-  Widget _card(Json t, BeaconColors colors) => LayoutBuilder(
-    builder: (context, box) => _cardBody(t, colors, box.maxWidth),
+  /// The reading's signature checked out; a tap explains it, as the claim's Signed chip does.
+  Widget _signedTag(Color green) {
+    final text = trKey('pollerReading.signedExplain');
+    return Tooltip(
+      key: const ValueKey('reading-signed'),
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: trKey('pollerReading.signedLabel'),
+        hint: text,
+        excludeSemantics: true,
+        child: _tag(
+          trKey('foreignObservers.signed'),
+          green,
+          fill: green.withValues(alpha: .09),
+          border: green.withValues(alpha: .3),
+        ),
+      ),
+    );
+  }
+
+  // A foreign claim's targets are all unassigned here, so the role tag is left off.
+  Widget _card(Json t, BeaconColors colors, bool foreign) => LayoutBuilder(
+    builder: (context, box) => _cardBody(t, colors, box.maxWidth, foreign),
   );
 
-  Widget _cardBody(Json t, BeaconColors colors, double width) {
+  Widget _cardBody(Json t, BeaconColors colors, double width, bool foreign) {
     final name = textOf(t['name']);
     final nodeId = textOf(t['nodeId']);
     final open = onOpenNode;
@@ -368,6 +450,14 @@ class NodePollerSection extends StatelessWidget {
     final state = _state(t, colors);
     final snr = number(t['claimedSnr']);
     final evidence = (number(t['evidenceCount']) ?? 0).round();
+    final signal = snr == null
+        ? colors.normal
+        : snr >= 10
+        ? colors.success
+        : snr >= 5
+        ? colors.warning
+        : colors.danger;
+    final signed = t['latestReadingSigned'] == true;
     Widget stat(String title, String value, Color color) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,27 +533,27 @@ class NodePollerSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                // Tags keep their size; shrunk only when they would crowd out the name.
+                // Tags wrap under each other rather than crowd out the name.
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: width * .65),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        requested
-                            ? _tag(
-                                trKey('nodePoller.originRequested'),
-                                colors.primary,
-                                fill: colors.primary.withValues(alpha: .1),
-                              )
-                            : _tag(
-                                trKey('nodePoller.originOwn'),
-                                colors.normal,
-                                fill: colors.muted.withValues(alpha: .12),
-                              ),
-                        const SizedBox(width: 4),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      requested
+                          ? _tag(
+                              trKey('nodePoller.originRequested'),
+                              colors.primary,
+                              fill: colors.primary.withValues(alpha: .1),
+                            )
+                          : _tag(
+                              trKey('nodePoller.originOwn'),
+                              colors.normal,
+                              fill: colors.muted.withValues(alpha: .12),
+                            ),
+                      if (!foreign)
                         switch (role) {
                           'poller' => _tag(
                             trKey('nodePoller.rolePoller'),
@@ -483,8 +573,8 @@ class NodePollerSection extends StatelessWidget {
                             border: colors.borderSubtle,
                           ),
                         },
-                      ],
-                    ),
+                      if (signed) _signedTag(colors.success),
+                    ],
                   ),
                 ),
               ],
@@ -522,19 +612,16 @@ class NodePollerSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ago(trKey('nodePoller.lastReply'), t['lastOk']),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                stat(trKey('nodePoller.snr'), _snr(t['claimedSnr']), signal),
+                const SizedBox(width: 8),
+                // Uncoloured: the SNR beside it is the claim's, not this reading's.
                 stat(
-                  trKey('nodePoller.snr'),
-                  _snr(t['claimedSnr']),
-                  snr == null
-                      ? colors.normal
-                      : snr >= 10
-                      ? colors.success
-                      : snr >= 5
-                      ? colors.warning
-                      : colors.danger,
+                  trKey('pollerReading.rssi'),
+                  _rssi(t['latestReadingRssi']),
+                  colors.normal,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 ago(trKey('nodePoller.reading'), t['latestReadingAt']),
               ],
             ),
