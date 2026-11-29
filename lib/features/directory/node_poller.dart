@@ -128,7 +128,7 @@ class NodePollerSection extends StatelessWidget {
       // No claim but foreign readings: an observer that only sends readings.
       if (foreignReadings > 0) {
         return section(trKey('nodePoller.tab'), [
-          Align(alignment: Alignment.centerLeft, child: foreignChip()),
+          Align(alignment: Alignment.centerRight, child: foreignChip()),
           const SizedBox(height: 4),
           _line(
             trKey('nodePoller.readings24h'),
@@ -150,7 +150,11 @@ class NodePollerSection extends StatelessWidget {
       children: [
         section(trKey('nodePoller.slots'), [
           if (badges.isNotEmpty) ...[
-            Wrap(spacing: 6, runSpacing: 6, children: badges),
+            // On the right, where the repeater cards carry their tags.
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(spacing: 6, runSpacing: 6, children: badges),
+            ),
             const SizedBox(height: 8),
           ],
           ..._summary(claim, stale, colors),

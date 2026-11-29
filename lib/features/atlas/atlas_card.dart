@@ -1366,7 +1366,7 @@ class _AtlasCardState extends State<AtlasCard> {
             // A foreign claim is named by the header's Foreign poller chip.
             if (claim?['signed'] == true) ...[
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.centerRight,
                 child: signedChip(c.success),
               ),
               const SizedBox(height: 10),
