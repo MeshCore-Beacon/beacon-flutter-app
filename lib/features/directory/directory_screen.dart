@@ -12,6 +12,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../analytics/charts.dart' show countLabel;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'node_chips.dart';
 import 'paging.dart';
 
@@ -1289,29 +1290,40 @@ class _DirectoryScreenState extends State<DirectoryScreen>
           ? '${number(r['lat'])!.toStringAsFixed(2)}, ${number(r['lng'])!.toStringAsFixed(2)}'
           : null;
       content = [
-        Row(
-          children: [
-            Expanded(child: line(label(r), size: 12)),
-            const SizedBox(width: 8),
-            if (r['lastSeen'] != null) ...[
-              line(age(r['lastSeen']), color: muted),
+        // Tags wrap under each other so large text or a narrow phone never overflows.
+        LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              Expanded(child: line(label(r), size: 12)),
               const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * .65),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 3,
+                  children: [
+                    if (r['lastSeen'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: line(age(r['lastSeen']), color: muted),
+                      ),
+                    if (r['isPoller'] == true) pollerChip(iconOnly: true),
+                    if (isForeignPoller(r)) foreignPollerChip(),
+                    if (r['isObserver'] == true || r['isPoller'] == true)
+                      observerChip(iconOnly: true),
+                    nodeTypeChip(
+                      context,
+                      r['nodeTypeName'],
+                      textOf(r['nodeTypeName'], tr('Unknown')).toUpperCase(),
+                      BeaconColors.of(context).muted,
+                    ),
+                  ],
+                ),
+              ),
             ],
-            if (r['isPoller'] == true) ...[
-              pollerChip(iconOnly: true),
-              const SizedBox(width: 4),
-            ],
-            if (r['isObserver'] == true || r['isPoller'] == true) ...[
-              observerChip(iconOnly: true),
-              const SizedBox(width: 4),
-            ],
-            nodeTypeChip(
-              context,
-              r['nodeTypeName'],
-              textOf(r['nodeTypeName'], tr('Unknown')).toUpperCase(),
-              BeaconColors.of(context).muted,
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 6),
         line(

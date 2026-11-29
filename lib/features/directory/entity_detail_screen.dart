@@ -15,6 +15,7 @@ import '../analytics/observer_charts.dart';
 import '../atlas/atlas.dart' show resolveObserverNode;
 import '../atlas/atlas_widgets.dart' show AtlasSegmented;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'meshmapper_section.dart';
 import 'node_chips.dart';
 import 'node_poller.dart';
@@ -975,6 +976,7 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
             colors.muted,
           ),
           if (d['isPoller'] == true) pollerChip(),
+          if (isForeignPoller(d)) foreignPollerChip(),
           // A poller is always an observer; isObserver or a linked radio also counts.
           if (d['isPoller'] == true ||
               d['isObserver'] == true ||

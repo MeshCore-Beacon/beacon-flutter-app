@@ -2106,6 +2106,30 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a foreign poller gets the Foreign tag after Poller', (
+      tester,
+    ) async {
+      await realFont(tester);
+      fake.hill = {
+        ...fake.hill,
+        'isPoller': true,
+        'isForeignPoller': true,
+        'observerId': observerId,
+      };
+      await pump(tester, pins: [nodePin()], size: const Size(320, 800));
+      final row = find.byKey(tagRow);
+      final tag = find.descendant(
+        of: row,
+        matching: find.byKey(const ValueKey('chip-foreign-poller')),
+      );
+      expect(tag, findsOneWidget);
+      final poller = tester.getTopLeft(find.byKey(pollerChip));
+      final at = tester.getTopLeft(tag);
+      expect(at.dy > poller.dy || at.dx > poller.dx, isTrue);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
     testWidgets('an observing node gets the Observer tag', (tester) async {
       await pump(
         tester,
