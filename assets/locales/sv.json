@@ -1729,6 +1729,22 @@
       "openNode": "Öppna nod {{name}}",
       "openObserver": "Öppna observatör {{name}}",
       "pollerLoadFailed": "Kunde inte läsa in pollaren."
+    },
+    "foreignObservers": {
+      "tag": "Extern",
+      "explain": "De här mätvärdena kommer från en observatör som den här sajten inte hanterar. Ägaren kan ha ställt in den att kontrollera repeatern själv, eller så hanteras den av annan programvara. Mätvärdena nådde oss via ett delat nätverk, så vi visar dem, men den här sajten styr inte när observatören kontrollerar repeatern.",
+      "telemetryAll": "Extern källa",
+      "telemetrySome": "Innehåller externa mätvärden",
+      "alsoReportedBy": "Rapporteras även av",
+      "alsoChecked": "Kontrolleras även av en utomstående observatör",
+      "signed": "Signerad",
+      "signedExplain": "Den här observatören signerar sina pollningsmeddelanden med sin egen nyckel, och den här sajten kontrollerade signaturen. Det bekräftar att meddelandet verkligen kom från den här observatören och inte ändrades på vägen hit.",
+      "confirmTitle": "Begära telemetri?",
+      "confirmBody": "Den här repeatern kontrolleras redan av en observatör som den här sajten inte hanterar. Ägaren kan ha ställt in det själv, eller så hanteras den av annan programvara. Dess mätvärden visas redan här. Om du begär telemetri kommer även en andra observatör att kontrollera repeatern, vilket ger mer trafik i meshen. Fortsätta?",
+      "continue": "Fortsätt",
+      "foreignPoller": "En observatör som den här sajten inte hanterar kontrollerar redan den här repeatern.",
+      "conflict": "Servern avböjde begäran. Ladda om och försök igen.",
+      "via": "Via {{brokers}}"
     }
   }
 }

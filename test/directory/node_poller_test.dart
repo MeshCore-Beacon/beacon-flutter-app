@@ -433,4 +433,76 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  group('signed and foreign claims', () {
+    Json withClaim(Map<String, Object?> more, [Json? base]) {
+      final data = base ?? answer();
+      return {
+        ...data,
+        'claim': {...object(data['claim']), ...more},
+      };
+    }
+
+    testWidgets('a signed claim gets a green chip whose tap explains it', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': true, 'foreign': false}));
+      expect(find.text('SIGNED'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsNothing);
+      final chip = tester.widget<NodeChip>(
+        find.byKey(const ValueKey('chip-signed')),
+      );
+      expect(chip.color, colors(tester).success);
+      await tester.tap(find.text('SIGNED'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('checked the signature'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('no chip for an unsigned claim or an older server', (
+      tester,
+    ) async {
+      await pump(tester, withClaim({'signed': false}));
+      expect(find.text('SIGNED'), findsNothing);
+      await pump(tester, answer());
+      expect(find.text('SIGNED'), findsNothing);
+      expect(find.text('FOREIGN'), findsNothing);
+    });
+
+    testWidgets('a foreign claim is tagged and hides the request seats', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        withClaim({
+          'signed': true,
+          'foreign': true,
+        }, answer(own: 2, requested: 0, free: 0, accepts: false)),
+      );
+      expect(find.text('SIGNED'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsOneWidget);
+      expect(find.text('2 own'), findsOneWidget);
+      expect(find.textContaining('requested'), findsNothing);
+      expect(find.textContaining('free'), findsNothing);
+      expect(find.textContaining('not offered'), findsNothing);
+      expect(find.textContaining('Requests', findRichText: true), findsNothing);
+    });
+
+    testWidgets('no claim but foreign readings: the tag and the count', (
+      tester,
+    ) async {
+      await pump(tester, {
+        'claim': null,
+        'readings24h': 30,
+        'foreignReadings24h': 30,
+        'targets': [],
+      });
+      expect(find.text('FOREIGN'), findsOneWidget);
+      expect(
+        find.text('Readings in 24 h 30', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('This radio has no polling claim.'), findsNothing);
+    });
+  });
 }

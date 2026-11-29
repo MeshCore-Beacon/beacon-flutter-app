@@ -501,6 +501,28 @@ void main() {
       },
     );
 
+    test('acknowledgeForeign is sent only when true', () async {
+      final api = await signedIn((_) => _json(201, {'id': 'r1'}));
+      await api.createTelemetryRequest('n1', acknowledgeForeign: true);
+      await api.createTelemetryRequest('n1');
+      await api.updateTelemetryRequest(
+        'r1',
+        enabled: true,
+        acknowledgeForeign: true,
+      );
+      await api.updateTelemetryRequest('r1', enabled: true);
+      expect(jsonDecode(seen[0].body), {
+        'nodeId': 'n1',
+        'acknowledgeForeign': true,
+      });
+      expect(jsonDecode(seen[1].body), {'nodeId': 'n1'});
+      expect(jsonDecode(seen[2].body), {
+        'enabled': true,
+        'acknowledgeForeign': true,
+      });
+      expect(jsonDecode(seen[3].body), {'enabled': true});
+    });
+
     test('delete removes the request', () async {
       final api = await signedIn((_) => http.Response('', 204));
       await api.deleteTelemetryRequest('r/1');

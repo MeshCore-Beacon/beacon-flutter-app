@@ -5,6 +5,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../atlas/atlas_widgets.dart' show formatCount;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 import 'node_chips.dart';
 
 const _mono = 'JetBrainsMono';
@@ -117,17 +118,40 @@ class NodePollerSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = BeaconColors.of(context);
     final claim = data['claim'] is Map ? object(data['claim']) : null;
+    final foreignReadings = (number(data['foreignReadings24h']) ?? 0).round();
     if (claim == null) {
+      // No claim but foreign readings: an observer that only sends readings.
+      if (foreignReadings > 0) {
+        return section(trKey('nodePoller.tab'), [
+          Align(alignment: Alignment.centerLeft, child: foreignChip()),
+          const SizedBox(height: 4),
+          _line(
+            trKey('nodePoller.readings24h'),
+            formatCount(foreignReadings.toDouble()),
+            colors,
+          ),
+        ]);
+      }
       return section(trKey('nodePoller.slots'), [
         _note(trKey('nodePoller.noClaim'), colors),
       ]);
     }
     final stale = claim['live'] == false;
     final targets = rows(data['targets']);
+    final badges = [
+      if (claim['signed'] == true) signedChip(colors.success),
+      if (claim['foreign'] == true) foreignChip(),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        section(trKey('nodePoller.slots'), _summary(claim, stale, colors)),
+        section(trKey('nodePoller.slots'), [
+          if (badges.isNotEmpty) ...[
+            Wrap(spacing: 6, runSpacing: 6, children: badges),
+            const SizedBox(height: 8),
+          ],
+          ..._summary(claim, stale, colors),
+        ]),
         section(trKey('nodePoller.targets'), [
           if (targets.isEmpty)
             _note(trKey('nodePoller.noTargets'), colors)
@@ -152,10 +176,33 @@ class NodePollerSection extends StatelessWidget {
   Widget _note(String text, BeaconColors colors) =>
       Text(text, style: TextStyle(fontSize: 12, color: colors.muted));
 
+  Widget _line(String title, String value, BeaconColors colors) => Padding(
+    padding: const EdgeInsets.only(top: 3),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$title ',
+            style: TextStyle(color: colors.dim),
+          ),
+          TextSpan(
+            text: value,
+            style: TextStyle(color: colors.normal),
+          ),
+        ],
+      ),
+      style: const TextStyle(fontFamily: _mono, fontSize: 12),
+    ),
+  );
+
   List<Widget> _summary(Json claim, bool stale, BeaconColors colors) {
+    // A foreign observer takes no requests here, so its request seats mean nothing.
+    final foreign = claim['foreign'] == true;
     final slots = object(claim['slots']);
     int n(String key) => (number(slots[key]) ?? 0).round();
-    final seats = pollerSeats(slots);
+    final seats = pollerSeats(
+      foreign ? {'max': slots['max'], 'own': slots['own']} : slots,
+    );
     // Minutes between polls of a target; older servers and firmware leave it out.
     final interval = number(claim['pollIntervalMinutes'])?.round();
     final notOffered = seats
@@ -176,24 +223,7 @@ class NodePollerSection extends StatelessWidget {
         ),
       ],
     );
-    Widget line(String title, String value) => Padding(
-      padding: const EdgeInsets.only(top: 3),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '$title ',
-              style: TextStyle(color: colors.dim),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(color: colors.normal),
-            ),
-          ],
-        ),
-        style: const TextStyle(fontFamily: _mono, fontSize: 12),
-      ),
-    );
+    Widget line(String title, String value) => _line(title, value, colors);
     return [
       Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -263,15 +293,17 @@ class NodePollerSection extends StatelessWidget {
             PollerSeatKind.own,
             _fill('nodePoller.own', {'count': n('own')}),
           ),
-          legend(
-            PollerSeatKind.requested,
-            _fill('nodePoller.requested', {'count': n('requested')}),
-          ),
-          legend(
-            PollerSeatKind.free,
-            _fill('nodePoller.free', {'count': n('free')}),
-          ),
-          if (notOffered > 0)
+          if (!foreign) ...[
+            legend(
+              PollerSeatKind.requested,
+              _fill('nodePoller.requested', {'count': n('requested')}),
+            ),
+            legend(
+              PollerSeatKind.free,
+              _fill('nodePoller.free', {'count': n('free')}),
+            ),
+          ],
+          if (notOffered > 0 && !foreign)
             legend(
               PollerSeatKind.notOffered,
               _fill('nodePoller.notOffered', {'count': notOffered}),
@@ -298,14 +330,15 @@ class NodePollerSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            line(
-              trKey('nodePoller.requests'),
-              trKey(
-                claim['acceptsRequests'] == true
-                    ? 'nodePoller.accepting'
-                    : 'nodePoller.notAccepting',
+            if (!foreign)
+              line(
+                trKey('nodePoller.requests'),
+                trKey(
+                  claim['acceptsRequests'] == true
+                      ? 'nodePoller.accepting'
+                      : 'nodePoller.notAccepting',
+                ),
               ),
-            ),
             if (interval != null && interval > 0)
               line(
                 trKey('nodePoller.pollInterval'),

@@ -193,7 +193,14 @@ class ApiClient {
   }
 
   bool _reference(String path) =>
-      {'/iatas', '/regions', '/scopes', '/brokers', '/info'}.contains(path) ||
+      {
+        '/iatas',
+        '/regions',
+        '/scopes',
+        '/brokers',
+        '/brokers/sources',
+        '/info',
+      }.contains(path) ||
       RegExp(r'^/iatas/[^/]+/border$').hasMatch(path);
 
   static const _referenceTtl = Duration(minutes: 5);

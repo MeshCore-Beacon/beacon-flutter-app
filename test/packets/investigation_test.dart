@@ -205,4 +205,54 @@ void main() {
       expect(find.text('First'), findsNothing);
     },
   );
+  testWidgets('the packet says which brokers it came through, not each copy', (
+    tester,
+  ) async {
+    Future<void> show(Map<String, dynamic> extra) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              PacketInvestigation(
+                initiallyExpanded: true,
+                selectedId: null,
+                detail: {
+                  'observations': [
+                    {
+                      'id': 1,
+                      'observerId': 'o1',
+                      'sourceBroker': 'letsmesh',
+                      'pathBytes': '',
+                      'pathLength': {'hashSize': 1, 'hopCount': 0},
+                    },
+                  ],
+                  ...extra,
+                },
+                onSelect: (_) {},
+                onOpen: (_, _) {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await show({
+      'brokers': ['chicago_mqtt', 'letsmesh', 'meshmapper'],
+    });
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Via chicago_mqtt · letsmesh · meshmapper'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('letsmesh'), findsOneWidget);
+
+    // Stored before the upgrade, or from an older server.
+    await show({'brokers': []});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('packet-brokers')), findsNothing);
+    await show({});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('packet-brokers')), findsNothing);
+  });
 }

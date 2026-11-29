@@ -12,6 +12,7 @@ import '../account/profile_screen.dart';
 import '../account/request_text.dart';
 import '../atlas/atlas_widgets.dart' show AtlasInfoTip;
 import 'directory_widgets.dart';
+import 'foreign_source.dart';
 
 const guestPasswordMaxBytes = 15;
 
@@ -87,12 +88,16 @@ class TelemetryRequestBlock extends StatefulWidget {
     required this.publicKey,
     required this.onOpen,
     this.standalone = false,
+    this.foreignKnown = false,
   });
   final ApiClient api;
   final AccountState account;
   final String nodeId, publicKey;
   final void Function(String, String) onOpen;
   final bool standalone;
+
+  /// The polling view lists a foreign observer, so the user is asked before sending.
+  final bool foreignKnown;
   @override
   State<TelemetryRequestBlock> createState() => _TelemetryRequestBlockState();
 }
@@ -198,11 +203,20 @@ class _TelemetryRequestBlockState extends State<TelemetryRequestBlock> {
     final typed = password.text;
     final epoch = widget.account.epoch;
     try {
-      await widget.account.api.createTelemetryRequest(
-        widget.nodeId,
-        password: typed,
+      final sent = await sendAcknowledgingForeign(
+        context,
+        (acknowledge) => widget.account.api.createTelemetryRequest(
+          widget.nodeId,
+          password: typed,
+          acknowledgeForeign: acknowledge,
+        ),
+        askFirst: widget.foreignKnown,
       );
       if (!mounted || widget.account.epoch != epoch) return;
+      if (!sent) {
+        setState(() => busy = false);
+        return;
+      }
       password.clear();
       busy = false;
       await load();

@@ -49,6 +49,12 @@ String tipWith(WidgetTester tester, String part) => tester
     .map((t) => t.message ?? '')
     .firstWhere((m) => m.contains(part));
 
+Future<void> settleDialog(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   setUp(() async {
     await Future.wait([BeaconTheme.load(), loadStrings()]);
@@ -68,6 +74,10 @@ void main() {
     String type = 'repeater',
     bool readings = false,
     AccountState? account,
+    List<Map<String, dynamic>>? foreign,
+    String? telemetryForeign,
+    Map<String, dynamic>? poller,
+    void Function(String, String)? onOpen,
   }) async {
     tester.view.physicalSize = const Size(800, 6000);
     tester.view.devicePixelRatio = 1;
@@ -108,6 +118,7 @@ void main() {
         if (path.endsWith('/telemetry')) {
           return ok({
             'polled': readings,
+            'foreign': ?telemetryForeign,
             'points': readings
                 ? [
                     {
@@ -119,7 +130,12 @@ void main() {
           });
         }
         if (path.endsWith('/polling')) {
-          return ok({'polled': readings, 'poller': null, 'standbys': []});
+          return ok({
+            'polled': readings,
+            'poller': poller,
+            'standbys': [],
+            'foreign': ?foreign,
+          });
         }
         return ok(
           path.endsWith('/observations')
@@ -139,7 +155,7 @@ void main() {
           api: api,
           account: state,
           region: const {},
-          onOpen: (_, _) {},
+          onOpen: onOpen ?? (_, _) {},
         ),
       ),
     );
@@ -343,5 +359,152 @@ void main() {
       find.widgetWithText(FilledButton, 'Request telemetry'),
     );
     expect(button.onPressed, isNull);
+  });
+
+  group('foreign observers', () {
+    const confirm = 'already being checked by an observer this site';
+    final lakeside = {
+      'observerId': 'obs-lake',
+      'name': 'Lakeside',
+      'pollHost': 'other.example.org',
+      'signed': true,
+      'claimed': true,
+      'latestReadingAt': DateTime.now().millisecondsSinceEpoch,
+    };
+    List<Map<String, dynamic>> posts() => [
+      for (final r in sent)
+        if (r.method == 'POST') jsonDecode(r.body) as Map<String, dynamic>,
+    ];
+
+    testWidgets('a 409 foreign_poller asks, then resends with the flag', (
+      tester,
+    ) async {
+      onPost = (r) => (jsonDecode(r.body) as Map)['acknowledgeForeign'] == true
+          ? ok({'id': 'new'}, 201)
+          : fail(409, 'foreign_poller');
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey('request-submit')));
+      // The button spins while the dialog is up, so it never settles.
+      await settleDialog(tester);
+      expect(find.textContaining(confirm), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-yes')));
+      await tester.pumpAndSettle();
+      expect(posts(), [
+        {'nodeId': 'node-1'},
+        {'nodeId': 'node-1', 'acknowledgeForeign': true},
+      ]);
+      expect(find.textContaining('this site doesn'), findsNothing);
+    });
+
+    testWidgets('cancel sends nothing more and shows no error', (tester) async {
+      onPost = (_) => fail(409, 'foreign_poller');
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey('request-submit')));
+      await settleDialog(tester);
+      await tester.tap(find.byKey(const ValueKey('confirm-cancel')));
+      await tester.pumpAndSettle();
+      expect(posts(), [
+        {'nodeId': 'node-1'},
+      ]);
+      expect(find.textContaining('turned this request down'), findsNothing);
+      final button = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('request-submit')),
+      );
+      expect(button.onPressed, isNotNull);
+    });
+
+    testWidgets('a 409 this build does not know reads as a refusal', (
+      tester,
+    ) async {
+      onPost = (_) => fail(409, 'something_new');
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey('request-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The server turned this request down. Reload and try again.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a known foreign observer is asked about before sending', (
+      tester,
+    ) async {
+      await pump(tester, readings: true, foreign: [lakeside]);
+      await tester.ensureVisible(find.byKey(const ValueKey('request-submit')));
+      await tester.tap(find.byKey(const ValueKey('request-submit')));
+      // The button spins while the dialog is up, so it never settles.
+      await settleDialog(tester);
+      expect(find.textContaining(confirm), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-yes')));
+      await tester.pumpAndSettle();
+      expect(posts(), [
+        {'nodeId': 'node-1', 'acknowledgeForeign': true},
+      ]);
+    });
+
+    testWidgets('they are listed under Also reported by with a Foreign tag', (
+      tester,
+    ) async {
+      final opened = <String>[];
+      await pump(
+        tester,
+        readings: true,
+        foreign: [lakeside],
+        onOpen: (kind, id) => opened.add('$kind:$id'),
+      );
+      expect(find.text('Also reported by'), findsOneWidget);
+      expect(find.text('Lakeside'), findsOneWidget);
+      expect(find.textContaining('other.example.org'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsOneWidget);
+      // No poller here, so nothing says it is checked twice.
+      expect(find.byKey(const ValueKey('also-checked')), findsNothing);
+      await tester.tap(find.text('FOREIGN'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.textContaining("an observer this site doesn't"),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+      await tester.tap(find.text('Lakeside'));
+      expect(opened, ['observerPoller:obs-lake']);
+    });
+
+    testWidgets('a poller and a foreign observer say it is checked twice', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        readings: true,
+        foreign: [lakeside],
+        poller: {'observerId': 'obs-own', 'name': 'Ridge'},
+      );
+      expect(find.text('Also checked by an outside observer'), findsOneWidget);
+    });
+
+    testWidgets('the telemetry section is tagged by its foreign share', (
+      tester,
+    ) async {
+      await pump(tester, readings: true, telemetryForeign: 'all');
+      expect(find.text('Foreign source'), findsOneWidget);
+      await pump(tester, readings: true, telemetryForeign: 'some');
+      expect(find.text('Includes foreign readings'), findsOneWidget);
+      await pump(tester, readings: true, telemetryForeign: 'none');
+      expect(find.text('Foreign source'), findsNothing);
+      expect(find.text('Includes foreign readings'), findsNothing);
+    });
+
+    testWidgets('a 2.3.0 server without the fields shows nothing new', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        readings: true,
+        poller: {'observerId': 'obs-own', 'name': 'Ridge'},
+      );
+      expect(find.text('Also reported by'), findsNothing);
+      expect(find.text('FOREIGN'), findsNothing);
+      expect(find.text('Foreign source'), findsNothing);
+      expect(find.byKey(const ValueKey('also-checked')), findsNothing);
+    });
   });
 }

@@ -107,6 +107,9 @@ class Server {
     ],
   };
 
+  /// The telemetry answer's `foreign`; null leaves it out, as 2.3.0 does.
+  String? telemetryForeign;
+
   /// Answers /poller with a 500, like a server having a bad minute.
   bool pollerFails = false;
   List<Map<String, dynamic>> readings = [
@@ -148,7 +151,11 @@ class Server {
     if (path == '/nodes/$nodeId/polling') return pollingDoc;
     if (path == '/nodes/$nodeId/poller') return pollerDoc;
     if (path == '/nodes/$nodeId/telemetry') {
-      return {'polled': readings.isNotEmpty, 'points': readings};
+      return {
+        'polled': readings.isNotEmpty,
+        'foreign': ?telemetryForeign,
+        'points': readings,
+      };
     }
     if (path == '/nodes/$nodeId') return hill;
     if (path == '/nodes/$otherId') return ridge;
@@ -535,6 +542,25 @@ void main() {
       expect(find.text('Polled · 12m ago'), findsOneWidget);
       expect(find.text('by Roof'), findsOneWidget);
       expect(footerFresh(tester, 'Polled · 12m ago'), isTrue);
+      await close(tester);
+    });
+
+    testWidgets('foreign readings tag the card, none leaves it bare', (
+      tester,
+    ) async {
+      fake.telemetryForeign = 'some';
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes foreign readings'), findsOneWidget);
+      await close(tester);
+
+      fake.telemetryForeign = null;
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('Foreign source'), findsNothing);
       await close(tester);
     });
 
@@ -1522,6 +1548,21 @@ void main() {
         find.descendant(of: tile(id), matching: find.text(text));
     BeaconColors colors(WidgetTester tester) =>
         BeaconColors.of(tester.element(tile('claim')));
+
+    testWidgets('a signed foreign claim shows both chips', (tester) async {
+      fake.pollerDoc = {
+        ...fake.pollerDoc!,
+        'claim': {
+          ...fake.pollerDoc!['claim'] as Map,
+          'signed': true,
+          'foreign': true,
+        },
+      };
+      await open(tester);
+      expect(find.text('SIGNED'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsOneWidget);
+      await close(tester);
+    });
 
     testWidgets('is offered to a poller from any view', (tester) async {
       await open(tester, view: null);

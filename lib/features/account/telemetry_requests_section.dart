@@ -150,11 +150,19 @@ class _RequestRowState extends State<_RequestRow> with _Action {
   }
 
   Future<void> reenable() async {
+    var sent = false;
     final ok = await run(() async {
-      await widget.account.api.updateTelemetryRequest(id, enabled: true);
+      sent = await sendAcknowledgingForeign(
+        context,
+        (acknowledge) => widget.account.api.updateTelemetryRequest(
+          id,
+          enabled: true,
+          acknowledgeForeign: acknowledge,
+        ),
+      );
       return null;
     }, describe: requestError);
-    if (ok) await widget.changed();
+    if (ok && sent) await widget.changed();
   }
 
   Future<void> remove() async {

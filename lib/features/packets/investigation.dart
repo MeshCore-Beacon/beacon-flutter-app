@@ -57,6 +57,12 @@ List<ReportGroup> groupPacketReports(List<Json> reports) {
   return groups.values.toList();
 }
 
+/// The brokers a packet arrived through; empty from an older server or an older packet.
+List<String> packetBrokers(Json detail) => [
+  for (final b in detail['brokers'] is List ? detail['brokers'] as List : [])
+    if (textOf(b).isNotEmpty) textOf(b),
+];
+
 class PacketInvestigation extends StatefulWidget {
   const PacketInvestigation({
     super.key,
@@ -119,13 +125,31 @@ class _PacketInvestigationState extends State<PacketInvestigation> {
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       initiallyExpanded: widget.initiallyExpanded,
       title: sectionTitle('Observations', colors),
-      subtitle: Text(
-        trKey('investigation.heardBy', count: observerCount),
-        style: TextStyle(
-          fontFamily: 'JetBrainsMono',
-          fontSize: 11,
-          color: colors.muted,
-        ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            trKey('investigation.heardBy', count: observerCount),
+            style: TextStyle(
+              fontFamily: 'JetBrainsMono',
+              fontSize: 11,
+              color: colors.muted,
+            ),
+          ),
+          // The packet's brokers, never per observation: an observation names only the first.
+          if (packetBrokers(widget.detail) case final brokers
+              when brokers.isNotEmpty)
+            Text(
+              trKey('foreignObservers.via')
+                  .replaceAll('{{brokers}}', brokers.join(' · ')),
+              key: const ValueKey('packet-brokers'),
+              style: TextStyle(
+                fontFamily: 'JetBrainsMono',
+                fontSize: 11,
+                color: colors.muted,
+              ),
+            ),
+        ],
       ),
       children: [
         if (groups.isEmpty) Text(tr('No observations retained.')),

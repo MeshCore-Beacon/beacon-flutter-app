@@ -103,6 +103,7 @@ void main() {
     Stream<Json>? events,
     void Function(String, String)? onOpen,
     String? initialView,
+    bool offerPoller = false,
   }) async {
     tester.view.physicalSize = const Size(800, 4000);
     tester.view.devicePixelRatio = 1;
@@ -117,6 +118,7 @@ void main() {
           onOpen: onOpen ?? (_, _) {},
           events: events,
           initialView: initialView,
+          offerPoller: offerPoller,
         ),
       ),
     );
@@ -284,6 +286,21 @@ void main() {
     await tester.tap(find.text(trKey('observerMerge.node')));
     await tester.pumpAndSettle();
     expect(nodeDetails, findsOneWidget);
+  });
+
+  testWidgets('a foreign observer opens on its Poller view without isPoller', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      kind: 'observer',
+      id: observerId,
+      initialView: 'poller',
+      offerPoller: true,
+    );
+    expect(asked('/nodes/node-1/poller'), isTrue);
+    expect(find.text('Polled One'), findsOneWidget);
+    expect(pollerTab, findsOneWidget);
   });
 
   testWidgets('a node that offers no Poller view opens on Node instead', (

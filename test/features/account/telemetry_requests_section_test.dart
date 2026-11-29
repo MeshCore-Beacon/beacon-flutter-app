@@ -358,6 +358,36 @@ void main() {
     );
   });
 
+  testWidgets('re-enable asks on foreign_poller, then sends the flag', (
+    tester,
+  ) async {
+    stored = [request('r2', status: 'disabled')];
+    final h = make(
+      extra: {
+        'PATCH /me/telemetry-requests/r2': (r) =>
+            (jsonDecode(r.body) as Map)['acknowledgeForeign'] == true
+            ? json(200, {})
+            : failure(409, 'foreign_poller', 'raw'),
+      },
+    );
+    await open(tester, h);
+    await press(tester, 'request-enable-r2');
+    expect(
+      find.textContaining('already being checked by an observer'),
+      findsOneWidget,
+    );
+    await press(tester, 'confirm-yes');
+    expect(
+      h
+          .calls('PATCH', '/me/telemetry-requests/r2')
+          .map((r) => jsonDecode(r.body)),
+      [
+        {'enabled': true},
+        {'enabled': true, 'acknowledgeForeign': true},
+      ],
+    );
+  });
+
   testWidgets('remove asks inline first, then deletes', (tester) async {
     stored = [request('r1')];
     final h = make();

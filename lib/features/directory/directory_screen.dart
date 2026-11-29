@@ -327,7 +327,7 @@ class _DirectoryScreenState extends State<DirectoryScreen>
     } catch (_) {}
     if (widget.kind == 'observers') {
       try {
-        final b = await widget.api.get('/brokers');
+        final b = await brokerSources(widget.api);
         if (mounted && g == optionsGeneration) {
           setState(
             () =>
@@ -1567,5 +1567,16 @@ class _DirectoryScreenState extends State<DirectoryScreen>
             : body,
       ),
     );
+  }
+}
+
+/// The broker names observers were seen on; a server before 2.3.1 has no
+/// /brokers/sources and lists its own connections instead.
+Future<dynamic> brokerSources(ApiClient api) async {
+  try {
+    return await api.get('/brokers/sources');
+  } on ApiException catch (e) {
+    if (e.status != 404) rethrow;
+    return api.get('/brokers');
   }
 }

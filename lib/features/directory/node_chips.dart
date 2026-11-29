@@ -54,9 +54,13 @@ class NodeChip extends StatelessWidget {
     this.glyph,
     this.outline = false,
     this.tooltip,
+    this.explanation,
   });
   final Color color;
   final String? label, glyph, tooltip;
+
+  /// Shown on tap, for a chip whose meaning needs a sentence; phones have no hover.
+  final String? explanation;
 
   /// Roles and cautions: no fill, a stronger border.
   final bool outline;
@@ -95,6 +99,21 @@ class NodeChip extends StatelessWidget {
       ),
     );
     final named = tooltip ?? label;
+    if (explanation case final String text) {
+      return Tooltip(
+        message: text,
+        triggerMode: TooltipTriggerMode.tap,
+        showDuration: const Duration(seconds: 12),
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        child: Semantics(
+          button: true,
+          label: named,
+          hint: text,
+          excludeSemantics: true,
+          child: chip,
+        ),
+      );
+    }
     return named == null
         ? chip
         : Tooltip(

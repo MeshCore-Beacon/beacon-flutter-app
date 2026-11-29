@@ -357,7 +357,7 @@ void main() {
     final scopes = Completer<http.Response>();
     await show(tester, (r) async {
       if (r.url.path.endsWith('/scopes')) return scopes.future;
-      if (r.url.path.endsWith('/brokers')) {
+      if (r.url.path.endsWith('/brokers/sources')) {
         return ok([
           {'name': 'remote-broker'},
         ]);
@@ -416,5 +416,43 @@ void main() {
           .every((w) => w.widthFactor == 0),
       isTrue,
     );
+  });
+  testWidgets('the broker filter lists source brokers, else connections', (
+    tester,
+  ) async {
+    Future<List<String>> options(bool sources) async {
+      await show(tester, (r) async {
+        if (r.url.path.endsWith('/brokers/sources')) {
+          return sources
+              ? ok([
+                  {'name': 'chicago_mqtt'},
+                  {'name': 'letsmesh'},
+                ])
+              : http.Response('{}', 404);
+        }
+        if (r.url.path.endsWith('/brokers')) {
+          return ok([
+            {'name': 'mqtt1', 'connected': true},
+          ]);
+        }
+        if (!r.url.path.endsWith('/directory')) return ok([]);
+        return ok(page(0, 1));
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Filters'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(FilterField<String>).at(2));
+      await tester.pumpAndSettle();
+      final shown = [
+        for (final name in ['chicago_mqtt', 'letsmesh', 'mqtt1'])
+          if (find.text(name).evaluate().isNotEmpty) name,
+      ];
+      await tester.pumpWidget(const SizedBox());
+      return shown;
+    }
+
+    expect(await options(true), ['chicago_mqtt', 'letsmesh']);
+    // A server before 2.3.1 has no /brokers/sources.
+    expect(await options(false), ['mqtt1']);
   });
 }

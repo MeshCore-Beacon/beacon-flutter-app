@@ -286,15 +286,20 @@ class AuthApi {
   Future<Json> telemetryRequests() => send('GET', '/me/telemetry-requests');
 
   /// A blank password is left out, which asks for a request without one.
-  Future<Json> createTelemetryRequest(String nodeId, {String? password}) =>
-      send(
-        'POST',
-        '/me/telemetry-requests',
-        body: {
-          'nodeId': nodeId,
-          if (password != null && password.isNotEmpty) 'password': password,
-        },
-      );
+  /// [acknowledgeForeign] is sent only when true: older servers refuse it.
+  Future<Json> createTelemetryRequest(
+    String nodeId, {
+    String? password,
+    bool acknowledgeForeign = false,
+  }) => send(
+    'POST',
+    '/me/telemetry-requests',
+    body: {
+      'nodeId': nodeId,
+      if (password != null && password.isNotEmpty) 'password': password,
+      if (acknowledgeForeign) 'acknowledgeForeign': true,
+    },
+  );
 
   /// [withPassword] with an empty [password] removes the stored one.
   Future<Json> updateTelemetryRequest(
@@ -302,6 +307,7 @@ class AuthApi {
     bool withPassword = false,
     String? password,
     bool? enabled,
+    bool acknowledgeForeign = false,
   }) => send(
     'PATCH',
     '/me/telemetry-requests/${Uri.encodeComponent(id)}',
@@ -309,6 +315,7 @@ class AuthApi {
       if (withPassword)
         'password': password == null || password.isEmpty ? null : password,
       'enabled': ?enabled,
+      if (acknowledgeForeign) 'acknowledgeForeign': true,
     },
   );
 
