@@ -1,6 +1,5 @@
-New in 2.3.0
-- Repeater telemetry (beta): battery, temperature, airtime and counters on repeater pages, Atlas cards and the map.
-- Poller view: see which repeaters a poller polls and how many slots it has free.
-- Accounts: sign in and your Atlas follows you between the app and the web.
-- Alerts by push or email: battery, offline, reboots and more.
-- Atlas: new tabs, tags, a 7 day range and an edit mode.
+New in 2.3.1
+- Signed readings: the Poller view shows a Signed chip and the reply RSSI of each repeater's newest reading.
+- Foreign pollers: pollers that follow another Beacon server are tagged, and repeaters list them under "Also reported by".
+- Poller view follows each radio's own slot limit and shows its poll interval.
+- Source brokers: packet detail shows the brokers a packet came through, on servers that provide it.
