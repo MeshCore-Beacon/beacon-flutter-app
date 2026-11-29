@@ -234,7 +234,10 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     final poller = object(polling['poller']);
     final standbys = rows(polling['standbys']);
     final foreign = foreignReporters(polling);
-    final foreignTag = telemetryForeignTag(telemetryForeign(telemetry));
+    final foreignTag = telemetryForeignTag(
+      telemetryForeign(telemetry),
+      local: allLocalReporters(polling),
+    );
     if (!failed &&
         points.isEmpty &&
         poller.isEmpty &&
@@ -477,7 +480,14 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               signedChip(colors.success),
               const SizedBox(width: 4),
             ],
-            foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
+            // No claim: an observer in local mode.
+            if (f['claimed'] == false)
+              localChip(
+                key: ValueKey('local-tag-${f['observerId']}'),
+                explanation: trKey('localPoller.sourceExplain'),
+              )
+            else
+              foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
           ],
         ),
       ),

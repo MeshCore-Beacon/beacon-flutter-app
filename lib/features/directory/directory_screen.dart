@@ -206,6 +206,8 @@ class _DirectoryScreenState extends State<DirectoryScreen>
         'iatas',
         'isObserver',
         'isPoller',
+        'isForeignPoller',
+        'isLocalPoller',
       ]) {
         if (data.containsKey(key)) {
           if (data[key] == null &&
@@ -1317,10 +1319,7 @@ class _DirectoryScreenState extends State<DirectoryScreen>
                     ),
                     if (r['isObserver'] == true || r['isPoller'] == true)
                       observerChip(iconOnly: true),
-                    if (isForeignPoller(r))
-                      foreignPollerChip(iconOnly: true)
-                    else if (r['isPoller'] == true)
-                      pollerChip(iconOnly: true),
+                    ?pollerChipFor(r, iconOnly: true),
                   ],
                 ),
               ),

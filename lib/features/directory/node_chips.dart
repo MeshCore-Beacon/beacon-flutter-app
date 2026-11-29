@@ -201,6 +201,18 @@ NodeChip foreignPollerChip({bool iconOnly = false}) => NodeChip(
   explanation: iconOnly ? null : trKey('foreignObservers.explain'),
 );
 
+/// A poller in local mode: the Foreign poller chip's look under its own name.
+NodeChip localPollerChip({bool iconOnly = false}) => NodeChip(
+  key: const ValueKey('chip-local-poller'),
+  color: pollerColor,
+  glyph: 'poller',
+  outline: true,
+  dashed: true,
+  label: iconOnly ? null : trKey('localPoller.label').toUpperCase(),
+  tooltip: trKey('localPoller.label'),
+  explanation: iconOnly ? null : trKey('localPoller.explain'),
+);
+
 NodeChip observerChip({bool iconOnly = false}) => NodeChip(
   key: const ValueKey('chip-observer'),
   color: observerColor,

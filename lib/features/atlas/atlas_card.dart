@@ -428,7 +428,7 @@ class _AtlasCardState extends State<AtlasCard> {
         ? false
         : pollerData == null
         ? null
-        : pollerData['claim'] is Map;
+        : pollerData['claim'] is Map || isLocalPollerAnswer(pollerData);
     final showPoller =
         pollerTab == true ||
         (pollerTab == null && widget.view == AtlasView.poller);
@@ -517,10 +517,7 @@ class _AtlasCardState extends State<AtlasCard> {
             node?['isPoller'] == true ||
             id != null)
           observerChip(),
-        if (node != null && isForeignPoller(node))
-          foreignPollerChip()
-        else if (node?['isPoller'] == true)
-          pollerChip(),
+        if (node != null) ?pollerChipFor(node),
       ],
     ];
     final title = ConstrainedBox(
@@ -1268,7 +1265,10 @@ class _AtlasCardState extends State<AtlasCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (telemetryForeignTag(telemetryForeign(object(feed?.data)))
+            if (telemetryForeignTag(
+                  telemetryForeign(object(feed?.data)),
+                  local: allLocalReporters(polling),
+                )
                 case final NodeChip tag) ...[
               Align(alignment: Alignment.centerLeft, child: tag),
               const SizedBox(height: 10),
@@ -1314,6 +1314,8 @@ class _AtlasCardState extends State<AtlasCard> {
       final slots = object(claim?['slots']);
       int n(String key) => number(slots[key])?.round() ?? 0;
       final targets = rows(pollerData?['targets']);
+      // Local mode has no claim: only the readings and the repeaters are known.
+      final local = pollerData != null && isLocalPollerAnswer(pollerData);
       // A 404 takes the tab away; any other failed refresh keeps the last answer.
       final refreshFailed = pollerQuery?.error != null;
       // An answer that could not be refreshed is not shown as a live claim.
@@ -1401,44 +1403,51 @@ class _AtlasCardState extends State<AtlasCard> {
                   ),
                 ),
               ),
-              tile(
-                'answering',
-                trKey('nodePoller.state.ok'),
-                claim == null
-                    ? null
-                    : '${targets.where((t) => t['state'] == 'ok').length}',
-                sublabel: fill('ofTargets', {'count': targets.length}),
-                visual: ExcludeSemantics(
-                  child: visual(
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        for (final (i, t) in targets.indexed)
-                          Container(
-                            key: ValueKey('atlas-poller-dot-$i'),
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: switch (t['state']) {
-                                'ok' => c.success,
-                                'pending' => c.dim,
-                                'no_reply' => c.warning,
-                                _ => c.danger,
-                              },
-                              shape: BoxShape.circle,
+              if (local)
+                tile(
+                  'repeaters',
+                  trKey('localPoller.repeaters'),
+                  '${targets.length}',
+                )
+              else
+                tile(
+                  'answering',
+                  trKey('nodePoller.state.ok'),
+                  claim == null
+                      ? null
+                      : '${targets.where((t) => t['state'] == 'ok').length}',
+                  sublabel: fill('ofTargets', {'count': targets.length}),
+                  visual: ExcludeSemantics(
+                    child: visual(
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          for (final (i, t) in targets.indexed)
+                            Container(
+                              key: ValueKey('atlas-poller-dot-$i'),
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: switch (t['state']) {
+                                  'ok' => c.success,
+                                  'pending' => c.dim,
+                                  'no_reply' => c.warning,
+                                  _ => c.danger,
+                                },
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               tile(
                 'readings',
                 trKey('atlasPoller.readings'),
-                claim == null
+                claim == null && !local
                     ? null
                     : formatCount(
                         number(pollerData?['readings24h'])?.roundToDouble() ??
@@ -1487,7 +1496,9 @@ class _AtlasCardState extends State<AtlasCard> {
                   : live
                   ? pollerColor
                   : c.dim.withValues(alpha: .3),
-              left: claim == null
+              left: local
+                  ? trKey('localPoller.footer')
+                  : claim == null
                   ? null
                   : claim['live'] == true
                   ? trKey(
@@ -1507,7 +1518,7 @@ class _AtlasCardState extends State<AtlasCard> {
                   trKey('nodePoller.meter')
                       .replaceAll('{{used}}', '${n('used')}')
                       .replaceAll('{{max}}', '${n('max')}'),
-                trKey('atlasPoller.help'),
+                trKey(local ? 'localPoller.note' : 'atlasPoller.help'),
               ],
             ),
           ],

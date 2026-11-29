@@ -29,22 +29,66 @@ NodeChip foreignChip({String? label, Key? key}) => NodeChip(
   explanation: trKey('foreignObservers.explain'),
 );
 
+/// The Local tag, for an observer in local mode; [explanation] shows on tap.
+NodeChip localChip({String? explanation, Key? key}) => NodeChip(
+  key: key ?? const ValueKey('chip-local'),
+  color: foreignColor,
+  outline: true,
+  label: trKey('localPoller.tag').toUpperCase(),
+  explanation: explanation ?? trKey('localPoller.explain'),
+);
+
+/// A poller in local mode, following no server; older servers send no `isLocalPoller`.
+bool isLocalPoller(Json node) =>
+    node['isPoller'] == true && node['isLocalPoller'] == true;
+
+/// The Poller chip for [node]: foreign, local or plain; null when it does not poll.
+NodeChip? pollerChipFor(Json node, {bool iconOnly = false}) =>
+    node['isPoller'] != true
+    ? null
+    : isForeignPoller(node)
+    ? foreignPollerChip(iconOnly: iconOnly)
+    : isLocalPoller(node)
+    ? localPollerChip(iconOnly: iconOnly)
+    : pollerChip(iconOnly: iconOnly);
+
 /// A poller following another server; older servers send no `isForeignPoller`.
 bool isForeignPoller(Json node) =>
     node['isPoller'] == true && node['isForeignPoller'] == true;
 
-/// The telemetry section's tag for [foreign], or null for none.
-NodeChip? telemetryForeignTag(String foreign) => switch (foreign) {
-  'all' => foreignChip(
-    key: const ValueKey('telemetry-foreign-all'),
-    label: trKey('foreignObservers.telemetryAll'),
-  ),
-  'some' => foreignChip(
-    key: const ValueKey('telemetry-foreign-some'),
-    label: trKey('foreignObservers.telemetrySome'),
-  ),
-  _ => null,
-};
+/// Every foreign observer of a polling answer runs in local mode; false for none.
+bool allLocalReporters(Json polling) {
+  final foreign = foreignReporters(polling);
+  return foreign.isNotEmpty && foreign.every((f) => f['claimed'] == false);
+}
+
+NodeChip _localSourceTag(String key, String which) => NodeChip(
+  key: ValueKey(key),
+  color: foreignColor,
+  outline: true,
+  label: trKey('localPoller.$which'),
+  explanation: trKey('localPoller.sourceExplain'),
+);
+
+/// The telemetry section's tag for [foreign], or null for none; [local] words
+/// it for readings that all come from local mode observers.
+NodeChip? telemetryForeignTag(String foreign, {bool local = false}) =>
+    switch (foreign) {
+      'all' when local => _localSourceTag('telemetry-local-all', 'sourceAll'),
+      'some' when local => _localSourceTag(
+        'telemetry-local-some',
+        'sourceSome',
+      ),
+      'all' => foreignChip(
+        key: const ValueKey('telemetry-foreign-all'),
+        label: trKey('foreignObservers.telemetryAll'),
+      ),
+      'some' => foreignChip(
+        key: const ValueKey('telemetry-foreign-some'),
+        label: trKey('foreignObservers.telemetrySome'),
+      ),
+      _ => null,
+    };
 
 /// A claim whose signature checked out. It says who sent it, not that it is trusted.
 NodeChip signedChip(Color green) => NodeChip(

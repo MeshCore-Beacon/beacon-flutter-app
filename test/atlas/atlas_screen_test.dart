@@ -545,6 +545,39 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('readings from local mode observers only say Local', (
+      tester,
+    ) async {
+      fake.telemetryForeign = 'some';
+      fake.pollingDoc = {
+        ...fake.pollingDoc!,
+        'foreign': [
+          {'observerId': 'obs-local', 'name': 'Shed', 'claimed': false},
+        ],
+      };
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes local readings'), findsOneWidget);
+      expect(find.text('Includes foreign readings'), findsNothing);
+      await close(tester);
+
+      fake.telemetryForeign = 'all';
+      fake.pollingDoc = {
+        ...fake.pollingDoc!,
+        'foreign': [
+          {'observerId': 'obs-local', 'name': 'Shed', 'claimed': false},
+          {'observerId': 'obs-lake', 'name': 'Lake', 'claimed': true},
+        ],
+      };
+      await pump(tester, pins: [nodePin()]);
+      await tester.tap(tab('telemetry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Foreign source'), findsOneWidget);
+      expect(find.text('Local source'), findsNothing);
+      await close(tester);
+    });
+
     testWidgets('foreign readings tag the card, none leaves it bare', (
       tester,
     ) async {
@@ -1564,6 +1597,39 @@ void main() {
       expect(find.text('SIGNED'), findsOneWidget);
       // The header's Foreign poller chip names a foreign claim.
       expect(find.text('FOREIGN'), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a local poller shows its readings and repeaters, no slots', (
+      tester,
+    ) async {
+      fake.pollerDoc = {
+        'claim': null,
+        'readings24h': 48,
+        'foreignReadings24h': 48,
+        'targets': [
+          for (final key in ['aa', 'bb'])
+            {
+              'publicKey': key,
+              'nodeId': key,
+              'name': key,
+              'role': 'unassigned',
+              'state': '',
+            },
+        ],
+      };
+      fake.hill = {...fake.hill, 'isLocalPoller': true};
+      await open(tester);
+      expect(find.text('LOCAL POLLER'), findsOneWidget);
+      expect(inTile('readings', '48'), findsOneWidget);
+      expect(inTile('repeaters', '2'), findsOneWidget);
+      // Slots and the claim stay, empty, so the card keeps its height.
+      expect(tile('slots'), findsOneWidget);
+      expect(tile('claim'), findsOneWidget);
+      expect(inTile('slots', '0/0'), findsNothing);
+      expect(tile('answering'), findsNothing);
+      expect(find.text('Local mode'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await close(tester);
     });
 

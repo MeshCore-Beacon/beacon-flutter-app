@@ -1805,6 +1805,17 @@
     },
     "foreignPollerChip": {
       "label": "Interrogateur externe"
+    },
+    "localPoller": {
+      "label": "Interrogateur local",
+      "tag": "Local",
+      "explain": "Fonctionne en mode local : il interroge les répéteurs que son propriétaire a réglés à la main et ne suit aucun serveur.",
+      "note": "Mode local. Cet observateur n'envoie aucune déclaration, donc les places et l'état de connexion ne sont pas connus.",
+      "sourceExplain": "Interrogé par un observateur en mode local, réglé par son propriétaire. Ce serveur ne le gère pas.",
+      "footer": "Mode local",
+      "repeaters": "Répéteurs",
+      "sourceAll": "Source locale",
+      "sourceSome": "Inclut des mesures locales"
     }
   }
 }
