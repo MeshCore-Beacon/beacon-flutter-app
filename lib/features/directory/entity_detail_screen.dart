@@ -975,8 +975,10 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
             textOf(d['nodeTypeName'], tr('Unknown')).toUpperCase(),
             colors.muted,
           ),
-          if (d['isPoller'] == true) pollerChip(),
-          if (isForeignPoller(d)) foreignPollerChip(),
+          if (isForeignPoller(d))
+            foreignPollerChip()
+          else if (d['isPoller'] == true)
+            pollerChip(),
           // A poller is always an observer; isObserver or a linked radio also counts.
           if (d['isPoller'] == true ||
               d['isObserver'] == true ||

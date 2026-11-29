@@ -513,8 +513,10 @@ class _AtlasCardState extends State<AtlasCard> {
       if (pin.isNode) ...[
         if (type.isNotEmpty)
           nodeTypeChip(context, type, type.toUpperCase(), c.muted),
-        if (node?['isPoller'] == true) pollerChip(),
-        if (node != null && isForeignPoller(node)) foreignPollerChip(),
+        if (node != null && isForeignPoller(node))
+          foreignPollerChip()
+        else if (node?['isPoller'] == true)
+          pollerChip(),
         if (node?['isObserver'] == true ||
             node?['isPoller'] == true ||
             id != null)
@@ -1361,14 +1363,11 @@ class _AtlasCardState extends State<AtlasCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (claim?['signed'] == true || claim?['foreign'] == true) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (claim?['signed'] == true) signedChip(c.success),
-                  if (claim?['foreign'] == true) foreignChip(),
-                ],
+            // A foreign claim is named by the header's Foreign poller chip.
+            if (claim?['signed'] == true) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: signedChip(c.success),
               ),
               const SizedBox(height: 10),
             ],

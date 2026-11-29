@@ -1309,8 +1309,10 @@ class _DirectoryScreenState extends State<DirectoryScreen>
                         padding: const EdgeInsets.only(right: 4),
                         child: line(age(r['lastSeen']), color: muted),
                       ),
-                    if (r['isPoller'] == true) pollerChip(iconOnly: true),
-                    if (isForeignPoller(r)) foreignPollerChip(),
+                    if (isForeignPoller(r))
+                      foreignPollerChip(iconOnly: true)
+                    else if (r['isPoller'] == true)
+                      pollerChip(iconOnly: true),
                     if (r['isObserver'] == true || r['isPoller'] == true)
                       observerChip(iconOnly: true),
                     nodeTypeChip(

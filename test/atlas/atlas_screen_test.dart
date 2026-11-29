@@ -1549,7 +1549,9 @@ void main() {
     BeaconColors colors(WidgetTester tester) =>
         BeaconColors.of(tester.element(tile('claim')));
 
-    testWidgets('a signed foreign claim shows both chips', (tester) async {
+    testWidgets('a signed foreign claim shows Signed, not Foreign again', (
+      tester,
+    ) async {
       fake.pollerDoc = {
         ...fake.pollerDoc!,
         'claim': {
@@ -1560,7 +1562,8 @@ void main() {
       };
       await open(tester);
       expect(find.text('SIGNED'), findsOneWidget);
-      expect(find.text('FOREIGN'), findsOneWidget);
+      // The header's Foreign poller chip names a foreign claim.
+      expect(find.text('FOREIGN'), findsNothing);
       await close(tester);
     });
 
@@ -2106,29 +2109,38 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('a foreign poller gets the Foreign tag after Poller', (
-      tester,
-    ) async {
-      await realFont(tester);
-      fake.hill = {
-        ...fake.hill,
-        'isPoller': true,
-        'isForeignPoller': true,
-        'observerId': observerId,
-      };
-      await pump(tester, pins: [nodePin()], size: const Size(320, 800));
-      final row = find.byKey(tagRow);
-      final tag = find.descendant(
-        of: row,
-        matching: find.byKey(const ValueKey('chip-foreign-poller')),
-      );
-      expect(tag, findsOneWidget);
-      final poller = tester.getTopLeft(find.byKey(pollerChip));
-      final at = tester.getTopLeft(tag);
-      expect(at.dy > poller.dy || at.dx > poller.dx, isTrue);
-      expect(tester.takeException(), isNull);
-      await close(tester);
-    });
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a foreign poller gets one Foreign poller chip at $scale', (
+        tester,
+      ) async {
+        await realFont(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        fake.hill = {
+          ...fake.hill,
+          'name': 'A very long repeater name on a hill',
+          'isPoller': true,
+          'isForeignPoller': true,
+          'observerId': observerId,
+        };
+        await pump(tester, pins: [nodePin()], size: const Size(320, 800));
+        final chip = find.descendant(
+          of: find.byKey(tagRow),
+          matching: find.byKey(const ValueKey('chip-foreign-poller')),
+        );
+        expect(chip, findsOneWidget);
+        expect(find.byKey(pollerChip), findsNothing);
+        expect(find.text('FOREIGN'), findsNothing);
+        expect(find.text('FOREIGN POLLER'), findsOneWidget);
+        expect(tester.widget<NodeChip>(chip).dashed, isTrue);
+        final tip = tester.widget<Tooltip>(
+          find.descendant(of: chip, matching: find.byType(Tooltip)),
+        );
+        expect(tip.message, contains("doesn't manage"));
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    }
 
     testWidgets('an observing node gets the Observer tag', (tester) async {
       await pump(

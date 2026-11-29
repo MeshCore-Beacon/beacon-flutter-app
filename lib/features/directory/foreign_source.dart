@@ -33,10 +33,6 @@ NodeChip foreignChip({String? label, Key? key}) => NodeChip(
 bool isForeignPoller(Json node) =>
     node['isPoller'] == true && node['isForeignPoller'] == true;
 
-/// The Foreign tag beside a node's Poller chip.
-NodeChip foreignPollerChip() =>
-    foreignChip(key: const ValueKey('chip-foreign-poller'));
-
 /// The telemetry section's tag for [foreign], or null for none.
 NodeChip? telemetryForeignTag(String foreign) => switch (foreign) {
   'all' => foreignChip(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/strings.dart';
+import '../../core/theme.dart';
 import '../map/map_markers.dart' show nodeColors;
 
 /// Simplified marker glyphs for the node chips, drawn in `currentColor`.
@@ -53,6 +54,7 @@ class NodeChip extends StatelessWidget {
     this.label,
     this.glyph,
     this.outline = false,
+    this.dashed = false,
     this.tooltip,
     this.explanation,
   });
@@ -65,17 +67,22 @@ class NodeChip extends StatelessWidget {
   /// Roles and cautions: no fill, a stronger border.
   final bool outline;
 
+  /// The Foreign tag's dashed neutral outline in place of the coloured border.
+  final bool dashed;
+
   @override
   Widget build(BuildContext context) {
     final svg = _glyphs[glyph];
-    final chip = Container(
+    final Widget body = Container(
       padding: EdgeInsets.symmetric(
         horizontal: label == null ? 5 : 7,
         vertical: 3,
       ),
       decoration: BoxDecoration(
         color: outline ? null : color.withValues(alpha: .09),
-        border: Border.all(color: color.withValues(alpha: outline ? .55 : .3)),
+        border: dashed
+            ? Border.all(color: Colors.transparent)
+            : Border.all(color: color.withValues(alpha: outline ? .55 : .3)),
         borderRadius: BorderRadius.circular(3),
       ),
       child: Row(
@@ -98,6 +105,14 @@ class NodeChip extends StatelessWidget {
         ],
       ),
     );
+    final chip = dashed
+        ? CustomPaint(
+            foregroundPainter: _DashedBorder(
+              BeaconColors.of(context).muted.withValues(alpha: .6),
+            ),
+            child: body,
+          )
+        : body;
     final named = tooltip ?? label;
     if (explanation case final String text) {
       return Tooltip(
@@ -123,6 +138,31 @@ class NodeChip extends StatelessWidget {
   }
 }
 
+class _DashedBorder extends CustomPainter {
+  const _DashedBorder(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final box = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(.5),
+      const Radius.circular(3),
+    );
+    for (final metric in (Path()..addRRect(box)).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 5) {
+        canvas.drawPath(metric.extractPath(d, d + 3), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color;
+}
+
 /// Type chip: glyph and name in the marker colour, muted grey when unknown.
 Widget nodeTypeChip(
   BuildContext context,
@@ -146,6 +186,19 @@ NodeChip pollerChip({bool iconOnly = false}) => NodeChip(
   outline: true,
   label: iconOnly ? null : trKey('nodeDetail.poller').toUpperCase(),
   tooltip: trKey('nodeDetail.poller'),
+);
+
+/// A poller following another server: the Poller chip in the Foreign tag's
+/// outline. The list's glyph has no tap explanation so the row stays tappable.
+NodeChip foreignPollerChip({bool iconOnly = false}) => NodeChip(
+  key: const ValueKey('chip-foreign-poller'),
+  color: pollerColor,
+  glyph: 'poller',
+  outline: true,
+  dashed: true,
+  label: iconOnly ? null : trKey('foreignPollerChip.label').toUpperCase(),
+  tooltip: trKey('foreignPollerChip.label'),
+  explanation: iconOnly ? null : trKey('foreignObservers.explain'),
 );
 
 NodeChip observerChip({bool iconOnly = false}) => NodeChip(

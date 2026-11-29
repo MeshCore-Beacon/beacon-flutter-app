@@ -1800,9 +1800,11 @@
     },
     "pollerReading": {
       "rssi": "RSSI",
-      "signed": "signée",
       "signedLabel": "Mesure signée",
       "signedExplain": "Cette mesure a été signée par l'observateur avec sa propre clé, et ce site a vérifié la signature. Cela confirme qu'elle vient bien de cet observateur et n'a pas été modifiée en chemin."
+    },
+    "foreignPollerChip": {
+      "label": "Interrogateur externe"
     }
   }
 }

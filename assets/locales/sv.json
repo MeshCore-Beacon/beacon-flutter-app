@@ -1749,9 +1749,11 @@
     },
     "pollerReading": {
       "rssi": "RSSI",
-      "signed": "signerat",
       "signedLabel": "Signerat mätvärde",
       "signedExplain": "Det här mätvärdet signerades av observatören med dess egen nyckel, och den här sajten kontrollerade signaturen. Det bekräftar att det verkligen kom från den här observatören och inte ändrades på vägen hit."
+    },
+    "foreignPollerChip": {
+      "label": "Extern pollare"
     }
   }
 }
