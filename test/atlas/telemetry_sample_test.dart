@@ -117,7 +117,7 @@ void main() {
     });
 
     test('no temperature is offered when no reading has one', () {
-      expect(sample.hasTemperature, true);
+      expect(sample.has('temperature'), true);
       final points = (fixture()['points'] as List).cast<Map<String, dynamic>>();
       final without = summarizeTelemetry(
         {
@@ -128,7 +128,7 @@ void main() {
         AtlasRange.day,
         tick,
       );
-      expect(without.hasTemperature, false);
+      expect(without.has('temperature'), false);
       expect(without.latest('temperature'), isNull);
     });
 
@@ -152,6 +152,153 @@ void main() {
       expect(shortUptime(164 * 86400 + 12 * 3600 + 7 * 60), '164d 12h');
       expect(shortUptime(12 * 3600 + 7 * 60), '12h 7m');
       expect(shortUptime(7 * 60), '7m');
+    });
+  });
+
+  group('sensor tiles', () {
+    Map<String, dynamic> at(int h, List<Map<String, dynamic>> sensors) => {
+      't': hour(h),
+      'readings': 1,
+      'sensors': sensors,
+    };
+    TelemetrySample read(List<Map<String, dynamic>> points) =>
+        summarizeTelemetry({'points': points}, AtlasRange.day, tick);
+
+    test('readings without sensors have none', () {
+      final sample = summarizeTelemetry(fixture(), AtlasRange.day, tick);
+      for (final tile in sensorTileIds) {
+        expect(sample.has(tile), false, reason: tile);
+        expect(sample.latest(tile), isNull, reason: tile);
+      }
+      expect(sample.gasIsIaq, false);
+      expect(sample.latest('battery'), closeTo(4.226, 1e-9));
+    });
+
+    test('each reads its field from the server example', () {
+      final sample = read([
+        at(2, [
+          {
+            'channel': 2,
+            'temperatureC': 21.4,
+            'humidityPct': 45.5,
+            'pressureHpa': 1013.2,
+            'iaq': 50,
+            'iaqAccuracy': 3,
+          },
+          {'channel': 3, 'voltageV': 8.7, 'currentA': 0.122, 'powerW': 1.061},
+        ]),
+      ]);
+      expect(sample.latest('humidity'), 45.5);
+      expect(sample.latest('pressure'), 1013.2);
+      expect(sample.latest('gas'), 50);
+      expect(sample.gasIsIaq, true);
+      expect(sample.latest('sensorVoltage'), 8.7);
+      expect(sample.latest('current'), 0.122);
+      expect(sample.latest('power'), 1.061);
+      expect(sample.times['power'], [hour(2)]);
+      // Sensor temperature is not the repeater's own.
+      expect(sample.has('temperature'), false);
+    });
+
+    test('the lowest channel in the window is the one followed', () {
+      final sample = read([
+        at(3, [
+          {'channel': 4, 'humidityPct': 70},
+        ]),
+        at(2, [
+          {'channel': 2, 'humidityPct': 40},
+          {'channel': 4, 'humidityPct': 71},
+        ]),
+        at(1, [
+          {'channel': 4, 'humidityPct': 72},
+        ]),
+      ]);
+      expect(sample.values['humidity'], [40]);
+      expect(sample.times['humidity'], [hour(2)]);
+    });
+
+    test('gas is kilohms from a channel with no air quality index', () {
+      final sample = read([
+        at(2, [
+          {'channel': 2, 'gasOhms': 50000},
+        ]),
+        at(1, [
+          {'channel': 2, 'gasOhms': 52500},
+          {'channel': 3, 'iaq': 80},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, false);
+      expect(sample.values['gas'], [50, 52.5]);
+    });
+
+    test('gas follows the index when its channel reports one', () {
+      final sample = read([
+        at(2, [
+          {'channel': 2, 'gasOhms': 50000},
+          {'channel': 1, 'iaq': 75},
+        ]),
+        at(1, [
+          {'channel': 1, 'iaq': 80, 'gasOhms': 61000},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, true);
+      expect(sample.values['gas'], [75, 80]);
+    });
+
+    test('the newest index gives the gas tile its accuracy', () {
+      final sample = read([
+        at(1, [
+          {'channel': 1, 'iaq': 80, 'iaqAccuracy': 1},
+        ]),
+        at(3, [
+          {'channel': 1, 'iaq': 75, 'iaqAccuracy': 3},
+        ]),
+        at(2, [
+          {'channel': 1, 'iaq': 78, 'iaqAccuracy': 2},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, true);
+      expect(sample.gasIaqAccuracy, 1);
+    });
+
+    test('raw gas has no accuracy', () {
+      final sample = read([
+        at(1, [
+          {'channel': 2, 'gasOhms': 50000, 'iaqAccuracy': 3},
+          {'channel': 3, 'iaq': 80, 'iaqAccuracy': 3},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, false);
+      expect(sample.gasIaqAccuracy, isNull);
+      expect(read([]).gasIaqAccuracy, isNull);
+    });
+
+    test('an accuracy that is missing or makes no sense is none', () {
+      for (final odd in [null, 4, -1, 2.5, '3']) {
+        final sample = read([
+          at(2, [
+            {'channel': 1, 'iaq': 75, 'iaqAccuracy': 3},
+          ]),
+          at(1, [
+            {'channel': 1, 'iaq': 80, 'iaqAccuracy': ?odd},
+          ]),
+        ]);
+        expect(sample.gasIsIaq, true, reason: '$odd');
+        expect(sample.gasIaqAccuracy, isNull, reason: '$odd');
+      }
+    });
+
+    test('odd sensor shapes are skipped', () {
+      final sample = read([
+        {'t': hour(2), 'sensors': 'none'},
+        {'t': hour(1), 'sensors': null},
+        at(1, [
+          {'humidityPct': 40},
+          {'channel': 2, 'humidityPct': 'wet'},
+        ]),
+      ]);
+      expect(sample.has('humidity'), false);
+      expect(sample.readings, 3);
     });
   });
 
@@ -304,6 +451,25 @@ void main() {
       }
     });
 
+    test('take the sensor tiles', () {
+      const tiles = ['humidity', 'pressure', 'gas', 'power'];
+      expect(parsed(pin({'telemetryTiles': tiles})).telemetryTiles, tiles);
+      const more = ['current', 'sensorVoltage', 'battery', 'noise'];
+      expect(parsed(pin({'telemetryTiles': more})).telemetryTiles, more);
+      expect(parsed(pin()).withTelemetryTiles(more).telemetryTiles, more);
+      final server = parseServerAtlas({
+        'revision': 3,
+        'range': '24h',
+        'pins': [
+          pin({'telemetryTiles': tiles}),
+        ],
+      })!;
+      expect(server.atlas.pins.single.telemetryTiles, tiles);
+      expect(hasSensorTile(tiles), true);
+      expect(hasSensorTile(defaultTelemetryTiles), false);
+      expect(hasSensorTile(null), false);
+    });
+
     test('survive an export and an import', () {
       final p = parsed(
         pin({
@@ -389,6 +555,91 @@ void main() {
       expect((out[0] as Map).containsKey('view'), false);
       expect((out[0] as Map).containsKey('telemetryTiles'), false);
       expect((out[1] as Map)['view'], 'heard');
+    });
+
+    group('sensor tiles', () {
+      const sensorTiles = ['battery', 'humidity', 'uptime', 'airtime'];
+      final withSensor = SavedAtlas(
+        pins: [
+          AtlasPin.node(
+            id: nodeId,
+            publicKey: key,
+            name: 'Hill',
+            telemetryTiles: sensorTiles,
+            view: AtlasView.telemetry,
+          ),
+          AtlasPin.node(
+            id: nodeId,
+            publicKey: 'cd' * 32,
+            name: 'Ridge',
+            telemetryTiles: const ['noise', 'battery', 'uptime', 'airtime'],
+          ),
+        ],
+      );
+
+      test('go to a server with the flag', () {
+        final out = pins(atlasPutBody(withSensor, const {}, 1));
+        expect((out[0] as Map)['telemetryTiles'], sensorTiles);
+      });
+
+      test('stay home without it, other tiles and the view still go', () {
+        final out = pins(atlasPutBody(withSensor, const {}, 1, sensors: false));
+        expect((out[0] as Map).containsKey('telemetryTiles'), false);
+        expect((out[0] as Map)['view'], 'telemetry');
+        expect((out[1] as Map)['telemetryTiles'], [
+          'noise',
+          'battery',
+          'uptime',
+          'airtime',
+        ]);
+      });
+
+      test('the local copy keeps them over the server copy', () {
+        final server = parseServerAtlas({
+          'revision': 2,
+          'range': '24h',
+          'pins': [
+            {
+              'kind': 'node',
+              'id': nodeId,
+              'publicKey': key,
+              'name': 'Hill',
+              'view': 'telemetry',
+            },
+            {
+              'kind': 'node',
+              'id': nodeId,
+              'publicKey': 'cd' * 32,
+              'name': 'Ridge',
+            },
+          ],
+        })!;
+        final merged = carrySensors(server.atlas, withSensor);
+        expect(merged.pins[0].telemetryTiles, sensorTiles);
+        expect(merged.pins[0].view, AtlasView.telemetry);
+        // Tiles the server does store are the server's to say.
+        expect(merged.pins[1].telemetryTiles, isNull);
+      });
+
+      test('tiles the server sent win', () {
+        final server = parseServerAtlas({
+          'revision': 2,
+          'range': '24h',
+          'pins': [
+            {
+              'kind': 'node',
+              'id': nodeId,
+              'publicKey': key,
+              'name': 'Hill',
+              'telemetryTiles': ['noise', 'battery', 'uptime', 'airtime'],
+            },
+          ],
+        })!;
+        expect(
+          carrySensors(server.atlas, withSensor).pins.single.telemetryTiles,
+          ['noise', 'battery', 'uptime', 'airtime'],
+        );
+      });
     });
 
     test('the local copy keeps them over the server copy', () {

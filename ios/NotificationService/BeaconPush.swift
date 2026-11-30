@@ -88,6 +88,7 @@ enum BeaconPush {
     switch n.kind {
     case "gone_quiet": return "\(name) has not been heard for \(plural(v, "hour"))."
     case "back_online": return "\(name) is back online."
+    case "telemetry_stopped": return "\(name) has sent no telemetry for \(plural(v, "hour"))."
     case "battery_low": return "\(name) battery is low: \(fixed(Double(v) / 1000, 2)) V."
     case "battery_falling":
       return "\(name) battery is falling by about \(fixed(Double(v) / 1000, 2)) V a day."

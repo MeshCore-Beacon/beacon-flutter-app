@@ -56,7 +56,21 @@ const telemetryTileIds = [
   'packets',
   'signal',
   'errors',
+  ...sensorTileIds,
 ];
+
+/// Tiles read from a repeater's sensor channels; only a server with
+/// `features.sensors` stores them.
+const sensorTileIds = [
+  'humidity',
+  'pressure',
+  'gas',
+  'power',
+  'current',
+  'sensorVoltage',
+];
+bool hasSensorTile(List<String>? tiles) =>
+    tiles?.any(sensorTileIds.contains) ?? false;
 const defaultTelemetryTiles = ['battery', 'noise', 'uptime', 'airtime'];
 
 final _uuid = RegExp(

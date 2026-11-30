@@ -18,8 +18,9 @@ class AlertKindSpec {
 
 /// The kinds in the order the rows are shown (the plan's table order).
 const alertKinds = [
-  AlertKindSpec('gone_quiet', AlertInput.hours, [12, 24, 48]),
+  AlertKindSpec('gone_quiet', AlertInput.hours, quietHours),
   AlertKindSpec('back_online', AlertInput.none),
+  AlertKindSpec('telemetry_stopped', AlertInput.hours, quietHours),
   AlertKindSpec('battery_low', AlertInput.volts),
   AlertKindSpec('battery_falling', AlertInput.drop, [100, 200, 300]),
   AlertKindSpec('rebooted', AlertInput.none),
@@ -29,20 +30,12 @@ const alertKinds = [
   AlertKindSpec('observer_offline', AlertInput.minutes, [30, 60, 180, 360]),
 ];
 
-/// Gone quiet also offers 3 and 6 hours for observers and polled repeaters;
-/// `polled` is the server's own answer for the radio.
-List<int> goneQuietHours(String targetKind, bool polled) {
-  final short = targetKind == 'observer' || polled;
-  return [
-    if (short) ...[3, 6],
-    12,
-    24,
-    48,
-  ];
-}
+/// The hours gone_quiet and telemetry_stopped take, on every radio.
+const quietHours = [3, 6, 12, 24, 48];
 
 const defaultThreshold = {
   'gone_quiet': 24,
+  'telemetry_stopped': 12,
   'battery_low': 3500,
   'battery_falling': 200,
   'noise_high': -90,
@@ -137,6 +130,7 @@ const _what = {
   'rebooted': 'uptime',
   'temperature': 'temperature',
   'noise_high': 'noise',
+  'telemetry_stopped': 'telemetry',
 };
 
 /// Why a kind is unavailable, in the user's language, read from the code. No

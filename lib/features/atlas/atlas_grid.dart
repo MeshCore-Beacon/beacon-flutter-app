@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'atlas_widgets.dart';
 
-/// Cards in one, two or three columns, reordered by dragging a card's grip:
+/// Cards in as many columns as fit, reordered by dragging a card's grip:
 /// the grabbed card follows the finger and the cards between its old and new
 /// slot slide into the neighbouring slot, so a drop lands where it looks.
 class AtlasGrid extends StatefulWidget {
@@ -25,12 +26,10 @@ class AtlasGrid extends StatefulWidget {
   final void Function(int from, int to) onReorder;
   final double gap;
 
-  /// The web's md and xl breakpoints.
-  static int columnsFor(double width) => width >= 1280
-      ? 3
-      : width >= 768
-      ? 2
-      : 1;
+  /// As many columns as fit at the web's minimum card width, inside the screen's 16px padding.
+  static int columnsFor(double width, {double gap = 14}) =>
+      math.max(1, ((width - 32 + gap) / (minCardWidth + gap)).floor());
+  static const double minCardWidth = 380;
 
   @override
   State<AtlasGrid> createState() => _AtlasGridState();
@@ -171,7 +170,10 @@ class _AtlasGridState extends State<AtlasGrid> {
   @override
   Widget build(BuildContext context) {
     _slots.removeWhere((key, _) => !widget.keys.contains(key));
-    final columns = AtlasGrid.columnsFor(MediaQuery.sizeOf(context).width);
+    final columns = AtlasGrid.columnsFor(
+      MediaQuery.sizeOf(context).width,
+      gap: widget.gap,
+    );
     final count = widget.keys.length, from = _from;
     if (columns == 1) {
       return RaisedFlex(

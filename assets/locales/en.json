@@ -1417,6 +1417,7 @@
       "empty": "Alerts are set on radios in your Atlas. Add a radio there first.",
       "requestAttention": "You are always told when one of your telemetry requests needs attention.",
       "needsGoneQuiet": "Turn on {{name}} first.",
+      "goneQuietHint": "Short windows can false-alarm on radios that are only heard through their adverts.",
       "summaryNone": "No alerts on",
       "summaryOnCount_one": "{{count}} alert on",
       "summaryOnCount_other": "{{count}} alerts on",
@@ -1431,6 +1432,7 @@
       "kind": {
         "gone_quiet": "Gone quiet",
         "back_online": "Back online",
+        "telemetry_stopped": "Telemetry stopped",
         "battery_low": "Battery low",
         "battery_falling": "Battery falling",
         "rebooted": "Rebooted",
@@ -1478,6 +1480,7 @@
       "when": {
         "gone_quiet": "When the radio has not been heard for this long.",
         "back_online": "When the radio is heard again after it went quiet.",
+        "telemetry_stopped": "When no telemetry has arrived for this long.",
         "battery_low": "When the battery stays below this voltage.",
         "battery_falling": "When the battery drops faster than this in a day.",
         "rebooted": "When the radio restarts.",
@@ -1506,7 +1509,7 @@
       "alertReason": {
         "observerNoData": "This observer does not report {{what}}.",
         "repeatersOnly": "Only repeaters report {{what}}.",
-        "notPolled": "Beacon is not polling this repeater. Request telemetry for it first.",
+        "notPolled": "No telemetry is arriving for this repeater. Request telemetry for it first.",
         "noData": "This repeater does not report {{what}}.",
         "observerNoClock": "Observers have no clock drift value.",
         "clockRepeatersOnly": "Only repeaters and room servers report their clock.",
@@ -1517,7 +1520,8 @@
         "battery": "a battery level",
         "uptime": "its uptime",
         "temperature": "a temperature",
-        "noise": "a noise floor"
+        "noise": "a noise floor",
+        "telemetry": "telemetry"
       },
       "errors": {
         "busy": "The server is busy. Try again in a moment.",
@@ -1736,6 +1740,8 @@
       "telemetryAll": "Foreign source",
       "telemetrySome": "Includes foreign readings",
       "alsoReportedBy": "Also reported by",
+      "reportedBy": "Reported by",
+      "claimStale": "no current claim",
       "alsoChecked": "Also checked by an outside observer",
       "signed": "Signed",
       "signedExplain": "This observer signs its polling announcements with its own key, and this site checked the signature. That confirms the announcement really came from this observer and wasn't changed on the way here.",
@@ -1754,6 +1760,34 @@
     },
     "foreignPollerChip": {
       "label": "Foreign poller"
+    },
+    "localPoller": {
+      "label": "Local poller",
+      "tag": "Local",
+      "explain": "Runs in local mode: it polls repeaters its owner set up by hand and follows no server.",
+      "readingsUnit": "readings",
+      "note": "Local mode. This observer reports no claim, so slots and login state are not known.",
+      "sourceExplain": "Polled by an observer in local mode, set up by its owner. This server does not manage it.",
+      "footer": "Local mode",
+      "repeaters": "Repeaters",
+      "sourceAll": "Local source",
+      "sourceSome": "Includes local readings"
+    },
+    "sensors": {
+      "channel": "Channel {{n}}",
+      "humidity": "Humidity",
+      "pressure": "Pressure",
+      "gas": "Gas",
+      "airQuality": "Air quality",
+      "power": "Power",
+      "current": "Current",
+      "sensorVoltage": "Sensor voltage",
+      "distance": "Distance",
+      "moisture": "Moisture",
+      "light": "Light",
+      "calibrating": "Calibrating ({{n}}/3)",
+      "calibrated": "Calibrated (3/3)",
+      "accuracyHelp": "The sensor calibrates itself over hours to days and reports how far it has got, from 0 to 3. Below 3 the air quality index is an estimate and can still change a lot."
     }
   }
 }

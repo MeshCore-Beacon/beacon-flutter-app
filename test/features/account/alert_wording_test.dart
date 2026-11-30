@@ -8,6 +8,7 @@ import 'harness.dart';
 const kinds = [
   'gone_quiet',
   'back_online',
+  'telemetry_stopped',
   'battery_low',
   'battery_falling',
   'rebooted',
@@ -21,6 +22,7 @@ const names = {
   'en': [
     'Gone quiet',
     'Back online',
+    'Telemetry stopped',
     'Battery low',
     'Battery falling',
     'Rebooted',
@@ -32,6 +34,7 @@ const names = {
   'fr': [
     'Silence',
     'De retour',
+    'Télémétrie arrêtée',
     'Batterie faible',
     'Batterie en baisse',
     'Redémarrage',
@@ -43,6 +46,7 @@ const names = {
   'sv': [
     'Tystnat',
     'Tillbaka online',
+    'Telemetri upphört',
     'Lågt batteri',
     'Fallande batteri',
     'Startade om',
@@ -57,6 +61,7 @@ const whens = {
   'en': [
     'When the radio has not been heard for this long.',
     'When the radio is heard again after it went quiet.',
+    'When no telemetry has arrived for this long.',
     'When the battery stays below this voltage.',
     'When the battery drops faster than this in a day.',
     'When the radio restarts.',
@@ -68,6 +73,7 @@ const whens = {
   'fr': [
     "Quand la radio n'a pas été entendue depuis ce délai.",
     'Quand la radio est de nouveau entendue après un silence.',
+    "Quand aucune télémétrie n'est arrivée depuis ce délai.",
     'Quand la batterie reste sous cette tension.',
     'Quand la batterie baisse plus vite que cela en une journée.',
     'Quand la radio redémarre.',
@@ -79,6 +85,7 @@ const whens = {
   'sv': [
     'När radion inte har hörts på så här länge.',
     'När radion hörs igen efter att ha tystnat.',
+    'När ingen telemetri har kommit in på så här länge.',
     'När batteriet stannar under den här spänningen.',
     'När batteriet sjunker snabbare än så här på ett dygn.',
     'När radion startar om.',
@@ -106,6 +113,7 @@ const others = {
         'Alerts are set on radios in your Atlas. Add a radio there first.',
     'alerts.requestAttention': 'You are always told when one of your telemetry requests needs attention.',
     'alerts.needsGoneQuiet': 'Turn on {{name}} first.',
+    'alerts.goneQuietHint': 'Short windows can false-alarm on radios that are only heard through their adverts.',
     'alerts.voltsPerDay': '{{volts}} V per day',
     'alerts.input.minutes': 'No report for',
     'alerts.input.low': 'Low ({{symbol}})',
@@ -115,6 +123,7 @@ const others = {
     'alerts.empty': "Les alertes se règlent sur les radios de votre Atlas. Ajoutez d'abord une radio.",
     'alerts.requestAttention': "Vous êtes toujours prévenu quand une de vos demandes de télémétrie demande votre attention.",
     'alerts.needsGoneQuiet': 'Activez d\'abord « {{name}} ».',
+    'alerts.goneQuietHint': 'Un délai court peut donner de fausses alertes sur les radios entendues seulement par leurs annonces.',
     'alerts.voltsPerDay': '{{volts}} V par jour',
     'alerts.input.minutes': 'Sans rapport depuis',
     'alerts.input.low': 'Bas ({{symbol}})',
@@ -124,6 +133,7 @@ const others = {
     'alerts.empty': 'Aviseringar ställs in på radioapparater i din Atlas. Lägg först till en radio.',
     'alerts.requestAttention': 'Du får alltid besked när en av dina telemetribegäranden behöver uppmärksamhet.',
     'alerts.needsGoneQuiet': 'Slå först på {{name}}.',
+    'alerts.goneQuietHint': 'Korta tider kan ge falsklarm för radior som bara hörs genom sina annonser.',
     'alerts.voltsPerDay': '{{volts}} V per dygn',
     'alerts.input.minutes': 'Ingen rapport på',
     'alerts.input.low': 'Låg ({{symbol}})',

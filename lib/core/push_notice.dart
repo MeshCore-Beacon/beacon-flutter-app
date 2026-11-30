@@ -77,6 +77,8 @@ String? alertSentence(PushNotice n) {
       return '$name has not been heard for ${_plural(v, 'hour')}.';
     case 'back_online':
       return '$name is back online.';
+    case 'telemetry_stopped':
+      return '$name has sent no telemetry for ${_plural(v, 'hour')}.';
     case 'battery_low':
       return '$name battery is low: ${(v / 1000).toStringAsFixed(2)} V.';
     case 'battery_falling':

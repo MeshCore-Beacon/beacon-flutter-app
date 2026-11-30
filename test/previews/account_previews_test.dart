@@ -163,6 +163,7 @@ void main() {
                       'polled': true,
                       'available': [
                         'gone_quiet',
+                        'telemetry_stopped',
                         'battery_low',
                         'temperature',
                         'noise_high',

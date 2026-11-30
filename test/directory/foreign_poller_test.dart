@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:beacon/core/api.dart';
 import 'package:beacon/features/directory/directory.dart';
+import 'package:beacon/features/directory/foreign_source.dart';
 import 'package:beacon/features/directory/node_chips.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 const _chip = ValueKey('chip-foreign-poller');
+const _local = ValueKey('chip-local-poller');
 
 void _size(WidgetTester tester, double width, double textScale) {
   tester.view.physicalSize = Size(width, 900);
@@ -114,6 +116,71 @@ Future<void> _fonts() async {
 
 void main() {
   setUpAll(_fonts);
+
+  test('isLocalPoller reads the flag; an older server sends none', () {
+    expect(isLocalPoller({'isPoller': true, 'isLocalPoller': true}), isTrue);
+    expect(isLocalPoller({'isPoller': true, 'isLocalPoller': false}), isFalse);
+    expect(isLocalPoller({'isPoller': true}), isFalse);
+    expect(isLocalPoller({'isPoller': true, 'isLocalPoller': null}), isFalse);
+    // It shows only while the node polls.
+    expect(isLocalPoller({'isPoller': false, 'isLocalPoller': true}), isFalse);
+  });
+
+  group('local poller', () {
+    final local = {..._node(false), 'isLocalPoller': true};
+
+    testWidgets('the header gets one Local poller chip that explains itself', (
+      tester,
+    ) async {
+      await _pumpDetail(tester, local);
+      expect(find.byKey(_local), findsOneWidget);
+      expect(find.text('LOCAL POLLER'), findsOneWidget);
+      expect(find.byKey(const ValueKey('chip-poller')), findsNothing);
+      expect(find.byKey(_chip), findsNothing);
+      final chip = tester.widget<NodeChip>(find.byKey(_local));
+      expect(chip.color, pollerColor);
+      expect(chip.glyph, 'poller');
+      expect(chip.dashed, isTrue);
+      final tip = tester.widget<Tooltip>(
+        find.descendant(of: find.byKey(_local), matching: find.byType(Tooltip)),
+      );
+      expect(
+        tip.message,
+        'Runs in local mode: it polls repeaters its owner set up by hand and '
+        'follows no server.',
+      );
+      expect(tip.triggerMode, TooltipTriggerMode.tap);
+    });
+
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('fits 320 pt at text scale $scale', (tester) async {
+        await _pumpDetail(
+          tester,
+          {...local, 'nodeTypeName': 'room_server'},
+          width: 320,
+          textScale: scale,
+        );
+        expect(find.byKey(_local), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the list row marks it, glyph only', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pumpList(tester, [
+        {...local, 'id': 'l', 'name': 'Local'},
+        {..._node(true), 'id': 'f', 'name': 'Foreign'},
+        {..._node(null), 'id': 'old', 'name': 'Old server'},
+      ]);
+      expect(find.byKey(_local), findsOneWidget);
+      expect(find.byKey(_chip), findsOneWidget);
+      expect(find.byKey(const ValueKey('chip-poller')), findsOneWidget);
+      expect(find.text('LOCAL POLLER'), findsNothing);
+      expect(tester.widget<NodeChip>(find.byKey(_local)).label, isNull);
+      expect(find.bySemanticsLabel('Local poller'), findsOneWidget);
+      handle.dispose();
+    });
+  });
 
   group('node detail header', () {
     testWidgets('a foreign poller gets one Foreign poller chip', (

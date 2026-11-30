@@ -764,4 +764,84 @@ void main() {
       expect(find.text('This radio has no polling claim.'), findsNothing);
     });
   });
+
+  group('local mode', () {
+    Json localTarget({bool signed = false}) => target(
+      role: 'unassigned',
+      state: '',
+      latestReadingAt: now - 5 * minute,
+      latestReadingRssi: -91,
+      latestReadingSigned: signed,
+    );
+    Json local(List<Json> targets) => {
+      'claim': null,
+      'readings24h': 48,
+      'foreignReadings24h': 48,
+      'targets': targets,
+    };
+
+    testWidgets('no claim but repeaters: the note and the list', (
+      tester,
+    ) async {
+      final opened = await pump(tester, local([localTarget()]));
+      expect(
+        find.text(
+          'Local mode. This observer reports no claim, so slots and login '
+          'state are not known.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('LOCAL'), findsOneWidget);
+      expect(find.text('FOREIGN'), findsNothing);
+      // The count leads the section, with the Local tag on the same row.
+      final count = find.byKey(const ValueKey('poller-local-readings'));
+      expect(tester.widget<Text>(count).data, '48');
+      expect(find.text('readings'), findsOneWidget);
+      expect(
+        (tester.getCenter(find.text('LOCAL')).dy - tester.getCenter(count).dy)
+            .abs(),
+        lessThan(8),
+      );
+      expect(find.text('This radio has no polling claim.'), findsNothing);
+      // The note sits above the list.
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('poller-local-note'))).dy,
+        lessThan(tester.getTopLeft(find.text('Carp Ridge')).dy),
+      );
+      await tester.tap(find.text('Carp Ridge'));
+      expect(opened, ['n-1']);
+    });
+
+    testWidgets('a card keeps the reading and drops what a claim tells', (
+      tester,
+    ) async {
+      await pump(tester, local([localTarget(signed: true)]));
+      expect(find.text('RSSI'), findsOneWidget);
+      expect(find.text('-91'), findsOneWidget);
+      expect(find.text('READING'), findsOneWidget);
+      expect(find.text('5m ago'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reading-signed')), findsOneWidget);
+      for (final gone in ['OWN', 'REQUESTED', 'NOT ASSIGNED']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+      expect(find.text('LAST REPLY'), findsNothing);
+      expect(find.text('SNR'), findsNothing);
+      expect(find.text('never'), findsNothing);
+      expect(find.textContaining('evidence'), findsNothing);
+      expect(find.byKey(const ValueKey('poller-meter')), findsNothing);
+      expect(find.text('slots used'), findsNothing);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('fits 320 pt at text scale $scale', (tester) async {
+        await pump(
+          tester,
+          local([localTarget(signed: true), localTarget()]),
+          width: 320,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
 }

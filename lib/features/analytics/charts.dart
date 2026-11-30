@@ -73,9 +73,29 @@ class AnalyticsEmptyState extends StatelessWidget {
 }
 
 class AnalyticsCard extends StatelessWidget {
-  const AnalyticsCard({super.key, required this.title, required this.child});
+  const AnalyticsCard({
+    super.key,
+    required this.title,
+    required this.child,
+    this.trailing,
+  });
   final String title;
   final Widget child;
+
+  /// Sits at the end of the title's line, or under it when the two do not fit.
+  final Widget? trailing;
+
+  Widget _title(BuildContext context) => Text(
+    tr(title).toUpperCase(),
+    style: TextStyle(
+      fontFamily: 'JetBrainsMono',
+      fontWeight: FontWeight.w600,
+      fontSize: 11,
+      letterSpacing: .6,
+      color: BeaconColors.of(context).muted,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -91,16 +111,19 @@ class AnalyticsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            tr(title).toUpperCase(),
-            style: TextStyle(
-              fontFamily: 'JetBrainsMono',
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-              letterSpacing: .6,
-              color: BeaconColors.of(context).muted,
+          if (trailing == null)
+            _title(context)
+          else
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [_title(context), trailing!],
+              ),
             ),
-          ),
           const SizedBox(height: 10),
           child,
         ],

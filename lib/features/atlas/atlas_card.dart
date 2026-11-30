@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -428,7 +429,7 @@ class _AtlasCardState extends State<AtlasCard> {
         ? false
         : pollerData == null
         ? null
-        : pollerData['claim'] is Map;
+        : pollerData['claim'] is Map || isLocalPollerAnswer(pollerData);
     final showPoller =
         pollerTab == true ||
         (pollerTab == null && widget.view == AtlasView.poller);
@@ -517,10 +518,7 @@ class _AtlasCardState extends State<AtlasCard> {
             node?['isPoller'] == true ||
             id != null)
           observerChip(),
-        if (node != null && isForeignPoller(node))
-          foreignPollerChip()
-        else if (node?['isPoller'] == true)
-          pollerChip(),
+        if (node != null) ?pollerChipFor(node),
       ],
     ];
     final title = ConstrainedBox(
@@ -1140,11 +1138,21 @@ class _AtlasCardState extends State<AtlasCard> {
         widget.now,
       );
       final tiles = pin.telemetryTiles ?? defaultTelemetryTiles;
+      // A gas sensor that sends an air quality index is named for what it shows.
+      String tileName(String tile) => trKey(
+        tile == 'gas' && sample.gasIsIaq
+            ? 'sensors.airQuality'
+            : sensorTileIds.contains(tile)
+            ? 'sensors.$tile'
+            : 'atlasTelemetry.$tile',
+      );
       final free = {
         for (final tile in telemetryTileIds)
+          // Not every repeater has these, so they are offered only with data.
           if (!tiles.contains(tile) &&
-              (tile != 'temperature' || sample.hasTemperature))
-            tile: trKey('atlasTelemetry.$tile'),
+              (tile != 'temperature' || sample.has(tile)) &&
+              (!sensorTileIds.contains(tile) || sample.has(tile)))
+            tile: tileName(tile),
       };
       String rate(double v) =>
           '${v < 10 ? v.toStringAsFixed(1) : formatCount(v.roundToDouble())}/h';
@@ -1194,17 +1202,34 @@ class _AtlasCardState extends State<AtlasCard> {
             if (latest != null && sample.rssi != null) {
               sub = '${sample.rssi!.round()} dBm';
             }
+          case 'humidity':
+            format = (v) => '${v.toStringAsFixed(1)}%';
+          case 'pressure':
+            format = (v) => '${v.toStringAsFixed(1)} hPa';
+          case 'gas':
+            format = sample.gasIsIaq
+                ? (v) => 'IAQ ${v.round()}'
+                : (v) => '${v.toStringAsFixed(1)} kΩ';
+          case 'power':
+            format = (v) => '${v.toStringAsFixed(3)} W';
+          case 'current':
+            format = (v) => '${v.toStringAsFixed(3)} A';
+          case 'sensorVoltage':
+            format = (v) => '${v.toStringAsFixed(2)} V';
           default:
             peak = counter = true;
             format = rate;
         }
         final value = latest == null ? null : format(latest);
         final dots = values.length < dotsBelow;
-        final metric = trKey('atlasTelemetry.$tile');
+        final metric = tileName(tile);
+        final iaq = tile == 'gas' && value != null
+            ? sample.gasIaqAccuracy
+            : null;
         return AtlasStatTile(
           key: ValueKey('telemetry-$tile'),
           label: TilePicker(
-            label: trKey('atlasTelemetry.$tile'),
+            label: metric,
             options: free,
             onPick: (next) => widget.onTelemetryTilesChange([
               for (final (i, old) in tiles.indexed) i == slot ? next : old,
@@ -1220,6 +1245,18 @@ class _AtlasCardState extends State<AtlasCard> {
           markPeak: peak && !dots,
           dots: dots,
           wrapSublabel: true,
+          // An index from a sensor still learning is not to be trusted yet.
+          caption: iaq == null
+              ? null
+              : AtlasPill(
+                  '$iaq/3',
+                  key: const ValueKey('pill-iaq'),
+                  color: iaqColor(iaq, c),
+                ),
+          captionName: iaqStatus(iaq),
+          captionTip: iaq == null
+              ? null
+              : '${iaqStatus(iaq)}\n\n${trKey('sensors.accuracyHelp')}',
           onGraph: openGraph(
             metric,
             series[_slotAccent[slot]],
@@ -1252,43 +1289,50 @@ class _AtlasCardState extends State<AtlasCard> {
                       .replaceAll('{{name}}', pollerName))
           : trKey('atlasTelemetry.notPolled');
       final polledNow = polling['poller'] is Map;
-      final String? lead = polling.isEmpty
-          ? (latestAt == null
-                ? null
-                : '${trKey('atlasTelemetry.lastReading')} · ${ago(latestAt, widget.now)}')
-          : polledNow
-          ? [
-              trKey('atlasFooter.polled'),
-              if (latestAt != null) ago(latestAt, widget.now),
-            ].join(' · ')
-          : trKey('atlasFooter.notPolled');
+      // The footer always says when the last reading was. Readings from an
+      // observer this server does not manage are tagged there; with nobody here
+      // polling, the tag stands in for "Not polled".
+      final foreign = telemetryForeign(object(feed?.data));
+      final outside = foreign != 'none';
+      final localSource = allLocalReporters(polling);
+      final plain = polling.isNotEmpty && !outside;
+      final String? lead = polledNow
+          ? trKey('atlasFooter.polled')
+          : latestAt != null
+          ? trKey('atlasTelemetry.lastReading')
+          : plain
+          ? trKey('atlasFooter.notPolled')
+          : null;
       body.add(
         Column(
           key: _body,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (telemetryForeignTag(telemetryForeign(object(feed?.data)))
-                case final NodeChip tag) ...[
-              Align(alignment: Alignment.centerLeft, child: tag),
-              const SizedBox(height: 10),
-            ],
             _TileGrid([
               for (var slot = 0; slot < _telemetryTileCount; slot++)
                 telemetryTile(tiles[slot], slot),
             ]),
             const SizedBox(height: 12),
             _Footer(
-              dot: polling.isEmpty ? null : _dot(c, polledNow),
+              dot: polledNow || plain ? _dot(c, polledNow) : null,
               left: lead,
-              right: polledNow && pollerName.isNotEmpty
-                  ? trKey('atlasFooter.byPoller')
-                        .replaceAll('{{name}}', pollerName)
+              age: latestAt == null ? null : ago(latestAt, widget.now),
+              tag: telemetryForeignTag(foreign, local: localSource, bare: true),
+              right: polledNow
+                  ? (pollerName.isEmpty
+                        ? ''
+                        : trKey('atlasFooter.byPoller')
+                              .replaceAll('{{name}}', pollerName))
+                  : plain && latestAt != null
+                  ? trKey('atlasFooter.notPolled')
                   : '',
+              keepRight: !polledNow,
               loading: feed?.loading ?? false,
               failed: feed?.error != null && !isNotFound(feed?.error),
               tip: [
-                ?pollLine,
+                if (polledNow || !outside) ?pollLine,
+                if (outside) telemetrySourceExplanation(localSource),
                 if (latestAt != null)
                   '${trKey('atlasTelemetry.lastReading')} ${formatAbsolute(latestAt)}',
                 trKey('atlasTelemetry.help'),
@@ -1314,6 +1358,8 @@ class _AtlasCardState extends State<AtlasCard> {
       final slots = object(claim?['slots']);
       int n(String key) => number(slots[key])?.round() ?? 0;
       final targets = rows(pollerData?['targets']);
+      // Local mode has no claim: only the readings and the repeaters are known.
+      final local = pollerData != null && isLocalPollerAnswer(pollerData);
       // A 404 takes the tab away; any other failed refresh keeps the last answer.
       final refreshFailed = pollerQuery?.error != null;
       // An answer that could not be refreshed is not shown as a live claim.
@@ -1401,44 +1447,51 @@ class _AtlasCardState extends State<AtlasCard> {
                   ),
                 ),
               ),
-              tile(
-                'answering',
-                trKey('nodePoller.state.ok'),
-                claim == null
-                    ? null
-                    : '${targets.where((t) => t['state'] == 'ok').length}',
-                sublabel: fill('ofTargets', {'count': targets.length}),
-                visual: ExcludeSemantics(
-                  child: visual(
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        for (final (i, t) in targets.indexed)
-                          Container(
-                            key: ValueKey('atlas-poller-dot-$i'),
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: switch (t['state']) {
-                                'ok' => c.success,
-                                'pending' => c.dim,
-                                'no_reply' => c.warning,
-                                _ => c.danger,
-                              },
-                              shape: BoxShape.circle,
+              if (local)
+                tile(
+                  'repeaters',
+                  trKey('localPoller.repeaters'),
+                  '${targets.length}',
+                )
+              else
+                tile(
+                  'answering',
+                  trKey('nodePoller.state.ok'),
+                  claim == null
+                      ? null
+                      : '${targets.where((t) => t['state'] == 'ok').length}',
+                  sublabel: fill('ofTargets', {'count': targets.length}),
+                  visual: ExcludeSemantics(
+                    child: visual(
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          for (final (i, t) in targets.indexed)
+                            Container(
+                              key: ValueKey('atlas-poller-dot-$i'),
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: switch (t['state']) {
+                                  'ok' => c.success,
+                                  'pending' => c.dim,
+                                  'no_reply' => c.warning,
+                                  _ => c.danger,
+                                },
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               tile(
                 'readings',
                 trKey('atlasPoller.readings'),
-                claim == null
+                claim == null && !local
                     ? null
                     : formatCount(
                         number(pollerData?['readings24h'])?.roundToDouble() ??
@@ -1487,7 +1540,9 @@ class _AtlasCardState extends State<AtlasCard> {
                   : live
                   ? pollerColor
                   : c.dim.withValues(alpha: .3),
-              left: claim == null
+              left: local
+                  ? trKey('localPoller.footer')
+                  : claim == null
                   ? null
                   : claim['live'] == true
                   ? trKey(
@@ -1507,7 +1562,7 @@ class _AtlasCardState extends State<AtlasCard> {
                   trKey('nodePoller.meter')
                       .replaceAll('{{used}}', '${n('used')}')
                       .replaceAll('{{max}}', '${n('max')}'),
-                trKey('atlasPoller.help'),
+                trKey(local ? 'localPoller.note' : 'atlasPoller.help'),
               ],
             ),
           ],
@@ -1563,13 +1618,17 @@ class _TileGrid extends StatelessWidget {
   );
 }
 
-/// One line that never wraps: the right side gives way first, then the left, a
-/// failure never does, and the tip carries every fact in full.
+/// One line that never wraps. The right side gives way first, then the left's
+/// label, then its age, which drops out whole; a tag or failure never does, and
+/// the tip carries every fact in full.
 class _Footer extends StatelessWidget {
   const _Footer({
     this.left,
     this.dot,
+    this.age,
+    this.tag,
     required this.right,
+    this.keepRight = false,
     required this.loading,
     required this.failed,
     this.refreshFailed = false,
@@ -1577,7 +1636,16 @@ class _Footer extends StatelessWidget {
   });
   final String? left;
   final Color? dot;
+
+  /// How long ago the left side's fact was; kept whole while the left gives way.
+  final String? age;
+
+  /// Follows the left side and is never cut short: the left gives way to it.
+  final Widget? tag;
   final String right;
+
+  /// The right side is a state, not a detail: the label gives way to it.
+  final bool keepRight;
   final bool loading, failed;
 
   /// A later read failed and the data shown is the earlier answer.
@@ -1605,31 +1673,59 @@ class _Footer extends StatelessWidget {
         : loading
         ? tr('Loading…')
         : null;
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    // What a text needs to show whole, so the layout can share out the row.
+    double wide(String? value) {
+      if (value == null || value.isEmpty) return 0;
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: base),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width.ceilToDouble();
+      painter.dispose();
+      return width;
+    }
+
+    final aged = left != null && age != null;
     return CustomMultiChildLayout(
-      delegate: _FooterLayout(height),
+      delegate: _FooterLayout(
+        height,
+        label: wide(left),
+        sep: aged ? wide(_sep) : 0,
+        age: aged ? wide(age) : 0,
+        right: wide(right),
+        keepRight: keepRight,
+      ),
       children: [
+        if (left != null && dot != null)
+          LayoutId(
+            id: 'dot',
+            child: Container(
+              key: const ValueKey('atlas-footer-dot'),
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+          ),
         if (left != null)
           LayoutId(
             id: 'left',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (dot != null) ...[
-                  Container(
-                    key: const ValueKey('atlas-footer-dot'),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: dot,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(child: text(left!)),
-              ],
-            ),
+            child: ClipRect(child: text(left!)),
           ),
+        if (aged)
+          LayoutId(
+            id: 'sep',
+            child: ClipRect(child: text(_sep)),
+          ),
+        if (aged)
+          LayoutId(
+            id: 'age',
+            child: ClipRect(child: text(age!)),
+          ),
+        if (tag != null) LayoutId(id: 'tag', child: tag!),
         if (state != null)
           LayoutId(
             id: 'state',
@@ -1642,18 +1738,37 @@ class _Footer extends StatelessWidget {
                   : null,
             ),
           ),
-        LayoutId(id: 'right', child: text(right)),
+        LayoutId(
+          id: 'right',
+          child: ClipRect(child: text(right)),
+        ),
         if (tip.isNotEmpty) LayoutId(id: 'tip', child: AtlasInfoTip(tip)),
       ],
     );
   }
 }
 
+const _sep = ' · ';
+
 // A custom layout, not a LayoutBuilder: cards sit in rows sized to the tallest one.
 class _FooterLayout extends MultiChildLayoutDelegate {
-  _FooterLayout(this.height);
+  _FooterLayout(
+    this.height, {
+    required this.label,
+    required this.sep,
+    required this.age,
+    required this.right,
+    required this.keepRight,
+  });
   final double height;
-  static const _gap = 12.0;
+
+  /// What each text needs to show whole.
+  final double label, sep, age, right;
+  final bool keepRight;
+  static const _gap = 12.0, _tagGap = 6.0, _dotGap = 6.0;
+
+  /// Under these a cut text reads as noise, so it drops out instead.
+  static const _minRight = 40.0, _minLabel = 24.0;
 
   @override
   Size getSize(BoxConstraints constraints) =>
@@ -1675,25 +1790,78 @@ class _FooterLayout extends MultiChildLayoutDelegate {
       state = layoutChild('state', upTo(room));
       room -= state.width + _gap;
     }
+    Size? tag;
+    if (hasChild('tag')) {
+      tag = layoutChild('tag', upTo(room));
+      room -= tag.width + _tagGap;
+    }
+    var rightRoom = room;
     if (hasChild('left')) {
-      final left = layoutChild('left', upTo(room));
-      positionChild('left', Offset(0, mid(left)));
-      x = left.width + _gap;
-      room -= left.width + _gap;
+      var lead = 0.0;
+      if (hasChild('dot')) {
+        final dot = layoutChild('dot', upTo(room));
+        positionChild('dot', Offset(0, mid(dot)));
+        if (dot.width > 0) lead = dot.width + _dotGap;
+      }
+      final inner = room - lead;
+      double beside(double right) => right > 0 ? right + _gap : 0;
+      var rightWidth = right;
+      if (label + sep + age + beside(right) > inner) {
+        // A state keeps its place and the label gives way; a detail goes first.
+        rightWidth = keepRight
+            ? math.min(right, inner - age - _gap)
+            : inner - label - sep - age - _gap;
+        if (rightWidth < math.min(right, _minRight)) rightWidth = 0;
+      }
+      var labelRoom = math.min(label, inner - sep - age - beside(rightWidth));
+      // With an age to show, a sliver of label and its dot give it the room.
+      final bare = age > 0 && labelRoom < math.min(label, _minLabel);
+      if (bare) labelRoom = 0;
+      final left = layoutChild('left', upTo(labelRoom));
+      positionChild('left', Offset(lead, mid(left)));
+      var width = lead + left.width;
+      if (hasChild('sep')) {
+        final dotted = layoutChild('sep', upTo(bare ? 0 : sep));
+        positionChild('sep', Offset(width, mid(dotted)));
+        width += dotted.width;
+        // An age that cannot show whole is left to the tip.
+        final ago = layoutChild(
+          'age',
+          upTo(bare && inner < age ? 0 : room - width),
+        );
+        positionChild('age', Offset(width, mid(ago)));
+        width += ago.width;
+      }
+      x = width + (tag == null ? _gap : _tagGap);
+      room -= width + _gap;
+      rightRoom = math.min(room, rightWidth);
+    }
+    if (tag != null) {
+      positionChild('tag', Offset(x, mid(tag)));
+      x += tag.width + _gap;
     }
     if (state != null) {
       positionChild('state', Offset(x, mid(state)));
       x += state.width + _gap;
     }
-    final right = layoutChild('right', upTo(room));
+    final end = layoutChild(
+      'right',
+      upTo(rightRoom < math.min(right, _minRight) ? 0 : rightRoom),
+    );
     positionChild(
       'right',
-      Offset(size.width - tip.width - right.width, mid(right)),
+      Offset(size.width - tip.width - end.width, mid(end)),
     );
   }
 
   @override
-  bool shouldRelayout(_FooterLayout old) => old.height != height;
+  bool shouldRelayout(_FooterLayout old) =>
+      old.height != height ||
+      old.label != label ||
+      old.sep != sep ||
+      old.age != age ||
+      old.right != right ||
+      old.keepRight != keepRight;
 }
 
 /// A footer dot: lit while the fact it leads with is fresh.

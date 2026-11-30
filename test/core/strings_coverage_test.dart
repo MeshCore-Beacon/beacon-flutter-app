@@ -89,6 +89,33 @@ void main() {
     }
   });
 
+  test('gas sensor calibration is worded in every locale', () {
+    expect(en['sensors.calibrating'], 'Calibrating ({{n}}/3)');
+    expect(fr['sensors.calibrating'], 'Calibrage en cours ({{n}}/3)');
+    expect(sv['sensors.calibrating'], 'Kalibrerar ({{n}}/3)');
+    expect(en['sensors.calibrated'], 'Calibrated (3/3)');
+    expect(fr['sensors.calibrated'], 'Calibré (3/3)');
+    expect(sv['sensors.calibrated'], 'Kalibrerad (3/3)');
+    expect(
+      en['sensors.accuracyHelp'],
+      'The sensor calibrates itself over hours to days and reports how far '
+      'it has got, from 0 to 3. Below 3 the air quality index is an estimate '
+      'and can still change a lot.',
+    );
+    expect(
+      fr['sensors.accuracyHelp'],
+      'Le capteur se calibre tout seul en quelques heures à quelques jours et '
+      'indique où il en est, de 0 à 3. En dessous de 3, l’indice de qualité '
+      'de l’air est une estimation et peut encore beaucoup changer.',
+    );
+    expect(
+      sv['sensors.accuracyHelp'],
+      'Sensorn kalibrerar sig själv under timmar till dagar och anger hur '
+      'långt den har kommit, från 0 till 3. Under 3 är '
+      'luftkvalitetsindexet en uppskattning som fortfarande kan ändras mycket.',
+    );
+  });
+
   test('translations keep their placeholders', () {
     final placeholder = RegExp(r'\{\{\w+\}\}');
     Set<String> names(String text) =>

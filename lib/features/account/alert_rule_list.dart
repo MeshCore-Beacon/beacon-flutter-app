@@ -122,12 +122,7 @@ class _AlertRowState extends State<_AlertRow> {
   bool get enabled => widget.rule?['enabled'] == true;
   int? _stored(String field) => number(widget.rule?[field])?.toInt();
 
-  List<int> get options => widget.spec.input == AlertInput.hours
-      ? goneQuietHours(
-          textOf(widget.target['kind']),
-          widget.target['polled'] == true,
-        )
-      : widget.spec.options;
+  List<int> get options => widget.spec.options;
 
   @override
   void initState() {
@@ -468,6 +463,11 @@ class _AlertRowState extends State<_AlertRow> {
                 ),
               const SizedBox(height: 10),
               _input(),
+              if (kind == 'gone_quiet')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(trKey('alerts.goneQuietHint'), style: muted),
+                ),
               if (enabled && rule != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),

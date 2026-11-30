@@ -16,6 +16,7 @@ import 'harness.dart';
 const full = [
   'gone_quiet',
   'back_online',
+  'telemetry_stopped',
   'clock',
   'battery_low',
   'battery_falling',
@@ -633,6 +634,7 @@ void main() {
     final order = [
       'gone_quiet',
       'back_online',
+      'telemetry_stopped',
       'battery_low',
       'battery_falling',
       'rebooted',
@@ -690,7 +692,7 @@ void main() {
     expect(find.text('Server sentence one.'), findsOneWidget);
     expect(
       find.text(
-        'Beacon is not polling this repeater. Request telemetry for it first.',
+        'No telemetry is arriving for this repeater. Request telemetry for it first.',
       ),
       findsOneWidget,
     );
@@ -719,73 +721,81 @@ void main() {
     expect(find.text('Not checked yet'), findsOneWidget);
   });
 
-  group('gone quiet hours', () {
+  group('quiet hours', () {
+    const hours = [3, 6, 12, 24, 48];
     Future<List<int?>> options(WidgetTester tester, String id) async {
       final menu = tester.widget<DropdownButton<int>>(k(id));
       return menu.items!.map((i) => i.value).toList();
     }
 
-    testWidgets('3 and 6 for a target that reports telemetry', (tester) async {
-      await open(tester);
-      expect(await options(tester, 'alert-input-aabb-gone_quiet'), [
-        3,
-        6,
-        12,
-        24,
-        48,
-      ]);
-    });
-
-    testWidgets('3 and 6 for a polled repeater that lists no telemetry kind', (
+    testWidgets('gone quiet offers all five on a polled repeater', (
       tester,
     ) async {
-      data['targets'] = [
-        target(available: ['gone_quiet', 'clock']),
-      ];
       await open(tester);
-      expect(await options(tester, 'alert-input-aabb-gone_quiet'), [
-        3,
-        6,
-        12,
-        24,
-        48,
-      ]);
+      expect(await options(tester, 'alert-input-aabb-gone_quiet'), hours);
     });
 
-    testWidgets('only 12, 24 and 48 when not polled, whatever it lists', (
+    testWidgets('gone quiet offers all five when not polled', (tester) async {
+      await open(tester);
+      expect(await options(tester, 'alert-input-ccdd-gone_quiet'), hours);
+    });
+
+    testWidgets('gone quiet offers all five on an observer', (tester) async {
+      data['targets'] = [
+        target(kind: 'observer', polled: false, available: ['gone_quiet']),
+      ];
+      await open(tester);
+      expect(await options(tester, 'alert-input-aabb-gone_quiet'), hours);
+    });
+
+    testWidgets('telemetry stopped offers the same five and starts at 12', (
       tester,
     ) async {
-      data['targets'] = [target(polled: false)];
       await open(tester);
-      expect(await options(tester, 'alert-input-aabb-gone_quiet'), [
-        12,
-        24,
-        48,
-      ]);
+      const id = 'alert-input-aabb-telemetry_stopped';
+      expect(await options(tester, id), hours);
+      expect(tester.widget<DropdownButton<int>>(k(id)).value, 12);
     });
 
-    testWidgets('3 and 6 for an observer', (tester) async {
-      data['targets'] = [
-        target(kind: 'observer', available: ['gone_quiet']),
-      ];
+    testWidgets('only gone quiet warns about short windows', (tester) async {
+      data['targets'] = [target()];
       await open(tester);
-      expect(await options(tester, 'alert-input-aabb-gone_quiet'), [
-        3,
-        6,
-        12,
-        24,
-        48,
-      ]);
+      expect(
+        find.text(
+          'Short windows can false-alarm on radios that are only heard '
+          'through their adverts.',
+        ),
+        findsOneWidget,
+      );
     });
+  });
 
-    testWidgets('only 12, 24 and 48 otherwise', (tester) async {
-      await open(tester);
-      expect(await options(tester, 'alert-input-ccdd-gone_quiet'), [
-        12,
-        24,
-        48,
-      ]);
+  testWidgets('telemetry stopped is sent with the picked hours', (
+    tester,
+  ) async {
+    await open(tester);
+    await pick(tester, 'alert-input-aabb-telemetry_stopped', '6 hours');
+    await tap(tester, 'alert-switch-aabb-telemetry_stopped');
+    expect(body(0), {
+      'target': {'kind': 'node', 'publicKey': 'aabb'},
+      'kind': 'telemetry_stopped',
+      'threshold': 6,
+      'thresholdHigh': null,
+      'enabled': true,
     });
+  });
+
+  testWidgets('telemetry stopped shows why it is unavailable', (tester) async {
+    data['targets'] = [
+      target(
+        available: ['gone_quiet', 'back_online'],
+        unavailable: {'telemetry_stopped': 'Server sentence.'},
+        unavailableCodes: {'telemetry_stopped': 'repeaters_only'},
+      ),
+    ];
+    await open(tester);
+    expect(find.text('Only repeaters report telemetry.'), findsOneWidget);
+    expect(k('alert-switch-aabb-telemetry_stopped'), findsNothing);
   });
 
   group('turning rules on and off', () {

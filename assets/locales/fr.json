@@ -1464,6 +1464,7 @@
       "empty": "Les alertes se règlent sur les radios de votre Atlas. Ajoutez d'abord une radio.",
       "requestAttention": "Vous êtes toujours prévenu quand une de vos demandes de télémétrie demande votre attention.",
       "needsGoneQuiet": "Activez d'abord « {{name}} ».",
+      "goneQuietHint": "Un délai court peut donner de fausses alertes sur les radios entendues seulement par leurs annonces.",
       "summaryNone": "Aucune alerte activée",
       "summaryOnCount_one": "{{count}} alerte activée",
       "summaryOnCount_many": "{{count}} alertes activées",
@@ -1480,6 +1481,7 @@
       "kind": {
         "gone_quiet": "Silence",
         "back_online": "De retour",
+        "telemetry_stopped": "Télémétrie arrêtée",
         "battery_low": "Batterie faible",
         "battery_falling": "Batterie en baisse",
         "rebooted": "Redémarrage",
@@ -1527,6 +1529,7 @@
       "when": {
         "gone_quiet": "Quand la radio n'a pas été entendue depuis ce délai.",
         "back_online": "Quand la radio est de nouveau entendue après un silence.",
+        "telemetry_stopped": "Quand aucune télémétrie n'est arrivée depuis ce délai.",
         "battery_low": "Quand la batterie reste sous cette tension.",
         "battery_falling": "Quand la batterie baisse plus vite que cela en une journée.",
         "rebooted": "Quand la radio redémarre.",
@@ -1555,7 +1558,7 @@
       "alertReason": {
         "observerNoData": "Cet observateur ne remonte pas {{what}}.",
         "repeatersOnly": "Seuls les répéteurs remontent {{what}}.",
-        "notPolled": "Beacon ne sonde pas ce répéteur. Demandez d'abord sa télémétrie.",
+        "notPolled": "Aucune télémétrie n'arrive pour ce répéteur. Demandez d'abord sa télémétrie.",
         "noData": "Ce répéteur ne remonte pas {{what}}.",
         "observerNoClock": "Les observateurs n'ont pas de dérive d'horloge.",
         "clockRepeatersOnly": "Seuls les répéteurs et les serveurs de salle remontent leur horloge.",
@@ -1566,7 +1569,8 @@
         "battery": "le niveau de batterie",
         "uptime": "la durée de fonctionnement",
         "temperature": "la température",
-        "noise": "le niveau de bruit"
+        "noise": "le niveau de bruit",
+        "telemetry": "la télémétrie"
       },
       "errors": {
         "busy": "Le serveur est occupé. Réessayez dans un instant.",
@@ -1787,6 +1791,8 @@
       "telemetryAll": "Source externe",
       "telemetrySome": "Inclut des relevés externes",
       "alsoReportedBy": "Aussi signalé par",
+      "reportedBy": "Signalé par",
+      "claimStale": "aucune déclaration en cours",
       "alsoChecked": "Aussi interrogé par un observateur extérieur",
       "signed": "Signé",
       "signedExplain": "Cet observateur signe ses annonces d'interrogation avec sa propre clé, et ce site a vérifié la signature. Cela confirme que l'annonce vient bien de cet observateur et n'a pas été modifiée en chemin.",
@@ -1805,6 +1811,34 @@
     },
     "foreignPollerChip": {
       "label": "Interrogateur externe"
+    },
+    "localPoller": {
+      "label": "Interrogateur local",
+      "tag": "Local",
+      "explain": "Fonctionne en mode local : il interroge les répéteurs que son propriétaire a réglés à la main et ne suit aucun serveur.",
+      "readingsUnit": "mesures",
+      "note": "Mode local. Cet observateur n'envoie aucune déclaration, donc les places et l'état de connexion ne sont pas connus.",
+      "sourceExplain": "Interrogé par un observateur en mode local, réglé par son propriétaire. Ce serveur ne le gère pas.",
+      "footer": "Mode local",
+      "repeaters": "Répéteurs",
+      "sourceAll": "Source locale",
+      "sourceSome": "Inclut des mesures locales"
+    },
+    "sensors": {
+      "channel": "Canal {{n}}",
+      "humidity": "Humidité",
+      "pressure": "Pression",
+      "gas": "Gaz",
+      "airQuality": "Qualité de l’air",
+      "power": "Puissance",
+      "current": "Courant",
+      "sensorVoltage": "Tension du capteur",
+      "distance": "Distance",
+      "moisture": "Humidité du sol",
+      "light": "Luminosité",
+      "calibrating": "Calibrage en cours ({{n}}/3)",
+      "calibrated": "Calibré (3/3)",
+      "accuracyHelp": "Le capteur se calibre tout seul en quelques heures à quelques jours et indique où il en est, de 0 à 3. En dessous de 3, l’indice de qualité de l’air est une estimation et peut encore beaucoup changer."
     }
   }
 }

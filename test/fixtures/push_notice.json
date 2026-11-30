@@ -66,6 +66,38 @@
       "want": "Ridge Rptr is back online."
     },
     {
+      "kind": "telemetry_stopped",
+      "name": "Ridge Rptr",
+      "value": 1,
+      "detail": "",
+      "tempUnit": "c",
+      "want": "Ridge Rptr has sent no telemetry for 1 hour."
+    },
+    {
+      "kind": "telemetry_stopped",
+      "name": "Ridge Rptr",
+      "value": 1,
+      "detail": "",
+      "tempUnit": "f",
+      "want": "Ridge Rptr has sent no telemetry for 1 hour."
+    },
+    {
+      "kind": "telemetry_stopped",
+      "name": "Ridge Rptr",
+      "value": 12,
+      "detail": "",
+      "tempUnit": "c",
+      "want": "Ridge Rptr has sent no telemetry for 12 hours."
+    },
+    {
+      "kind": "telemetry_stopped",
+      "name": "Ridge Rptr",
+      "value": 12,
+      "detail": "",
+      "tempUnit": "f",
+      "want": "Ridge Rptr has sent no telemetry for 12 hours."
+    },
+    {
       "kind": "clock",
       "name": "Hilltop",
       "value": 300,

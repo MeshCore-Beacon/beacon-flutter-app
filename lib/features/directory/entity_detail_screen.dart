@@ -980,10 +980,7 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
               d['isObserver'] == true ||
               linkedObserverId != null)
             observerChip(),
-          if (isForeignPoller(d))
-            foreignPollerChip()
-          else if (d['isPoller'] == true)
-            pollerChip(),
+          ?pollerChipFor(d),
           if (textOf(d['defaultScope']).isNotEmpty)
             NodeChip(
               key: const ValueKey('chip-scope'),

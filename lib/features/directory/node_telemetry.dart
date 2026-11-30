@@ -11,6 +11,7 @@ import '../analytics/transforms.dart';
 import '../atlas/atlas.dart' show hourMs;
 import 'directory_widgets.dart';
 import 'foreign_source.dart';
+import 'node_chips.dart';
 import 'telemetry_request.dart';
 
 const _ranges = {'24h': '24h', '7d': '168h', '30d': '720h'};
@@ -44,13 +45,159 @@ String? readingsLine(List<Json> points, String unit) {
 }
 
 /// Whether any point carries a value a chart in this section draws.
-bool hasChartData(List<Json> points) => const [
-  'batteryMv',
-  'temperatureC',
-  'noiseFloorDb',
-  'airtimeTxSecs',
-  'airtimeRxSecs',
-].any((k) => points.any((p) => number(p[k]) != null));
+bool hasChartData(List<Json> points) =>
+    const [
+      'batteryMv',
+      'temperatureC',
+      'noiseFloorDb',
+      'airtimeTxSecs',
+      'airtimeRxSecs',
+    ].any((k) => points.any((p) => number(p[k]) != null)) ||
+    [
+      'temperatureC',
+      for (final m in sensorMetrics) m.key,
+    ].any((k) => sensorChannels(points, k).isNotEmpty);
+
+/// A sensor measurement the section charts, one line per channel.
+typedef SensorMetric = ({String key, String title, String unit, double scale});
+
+/// Sensor temperature is not here: it joins the temperature chart.
+const List<SensorMetric> sensorMetrics = [
+  (key: 'humidityPct', title: 'humidity', unit: '%', scale: 1),
+  (key: 'pressureHpa', title: 'pressure', unit: ' hPa', scale: 1),
+  (key: 'gasOhms', title: 'gas', unit: ' kΩ', scale: .001),
+  (key: 'iaq', title: 'airQuality', unit: '', scale: 1),
+  (key: 'voltageV', title: 'sensorVoltage', unit: ' V', scale: 1),
+  (key: 'currentA', title: 'current', unit: ' A', scale: 1),
+  (key: 'powerW', title: 'power', unit: ' W', scale: 1),
+  (key: 'distanceM', title: 'distance', unit: ' m', scale: 1),
+  (key: 'percent', title: 'moisture', unit: '%', scale: 1),
+  (key: 'luminosityLux', title: 'light', unit: ' lux', scale: 1),
+];
+
+int? _channel(Json sensor) => number(sensor['channel'])?.toInt();
+
+/// The channels that carry [key] in some point, lowest first.
+List<int> sensorChannels(List<Json> points, String key) => {
+  for (final p in points)
+    for (final s in rows(p['sensors']))
+      if (number(s[key]) != null) ?_channel(s),
+}.toList()..sort();
+
+/// [points] as one sensor channel reported them, for [telemetrySeries]: every
+/// point keeps its time, so a reading without the channel breaks the line.
+List<Json> sensorPoints(List<Json> points, int channel) => [
+  for (final p in points)
+    {
+      for (final s in rows(p['sensors']))
+        if (_channel(s) == channel) ...s,
+      't': p['t'],
+    },
+];
+
+String channelLabel(int channel) =>
+    trKey('sensors.channel').replaceAll('{{n}}', '$channel');
+
+/// "Calibrating (1/3)" for a gas sensor still learning, "Calibrated (3/3)"
+/// at 3, null for anything that is not an accuracy.
+String? iaqStatus(Object? accuracy) => switch (accuracy) {
+  final int n when n == 3 => trKey('sensors.calibrated'),
+  final int n when n >= 0 && n < 3 => trKey(
+    'sensors.calibrating',
+  ).replaceAll('{{n}}', '$n'),
+  _ => null,
+};
+
+/// The accuracy beside [channel]'s newest air quality index, or null when
+/// that reading has none that makes sense.
+int? newestIaqAccuracy(List<Json> points, int channel) {
+  num? newest;
+  Object? accuracy;
+  for (final p in points) {
+    final t = number(p['t']) ?? 0;
+    if (newest != null && t < newest) continue;
+    for (final s in rows(p['sensors'])) {
+      if (_channel(s) != channel || number(s['iaq']) == null) continue;
+      newest = t;
+      accuracy = s['iaqAccuracy'];
+    }
+  }
+  // JSON may write a whole number as 3.0.
+  return accuracy is num &&
+          accuracy == accuracy.roundToDouble() &&
+          accuracy >= 0 &&
+          accuracy <= 3
+      ? accuracy.toInt()
+      : null;
+}
+
+/// Amber while the sensor learns, green once it is calibrated.
+Color iaqColor(int accuracy, BeaconColors colors) =>
+    accuracy == 3 ? colors.success : colors.warning;
+
+/// The calibration chip; a tap says what the number means. Null for no accuracy.
+NodeChip? iaqChip(int? accuracy, BeaconColors colors) {
+  final status = iaqStatus(accuracy);
+  return status == null
+      ? null
+      : NodeChip(
+          key: const ValueKey('chip-iaq'),
+          color: iaqColor(accuracy!, colors),
+          label: status.toUpperCase(),
+          tooltip: status,
+          explanation: trKey('sensors.accuracyHelp'),
+        );
+}
+
+/// The accuracy the air quality chart's header shows: that of a lone channel.
+int? airQualityAccuracy(List<Json> points) {
+  final channels = sensorChannels(points, 'iaq');
+  return channels.length == 1
+      ? newestIaqAccuracy(points, channels.single)
+      : null;
+}
+
+/// The air quality lines. Several channels each say their own calibration.
+Map<String, List<ChartPoint>> airQualitySeries(
+  List<Json> points,
+  int bucketMs,
+) {
+  final channels = sensorChannels(points, 'iaq');
+  String label(int channel) {
+    final status = channels.length > 1
+        ? iaqStatus(newestIaqAccuracy(points, channel))
+        : null;
+    final name = channelLabel(channel);
+    return status == null ? name : '$name · $status';
+  }
+
+  return {
+    for (final channel in channels)
+      label(channel): telemetrySeries(
+        sensorPoints(points, channel),
+        'iaq',
+        bucketMs,
+      ),
+  };
+}
+
+/// One series per channel that carries [key], named by channel.
+Map<String, List<ChartPoint>> sensorSeries(
+  List<Json> points,
+  String key,
+  int bucketMs, {
+  double scale = 1,
+  double Function(double)? convert,
+}) => {
+  for (final channel in sensorChannels(points, key))
+    channelLabel(channel): telemetrySeries(
+      sensorPoints(points, channel),
+      key,
+      bucketMs,
+      scale: scale,
+      convert: convert,
+    ),
+};
 
 /// One chart series. A bucket the server left out, or one without this field, is a
 /// null point, so the line breaks instead of bridging the gap.
@@ -234,7 +381,10 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     final poller = object(polling['poller']);
     final standbys = rows(polling['standbys']);
     final foreign = foreignReporters(polling);
-    final foreignTag = telemetryForeignTag(telemetryForeign(telemetry));
+    final foreignTag = telemetryForeignTag(
+      telemetryForeign(telemetry),
+      local: allLocalReporters(polling),
+    );
     if (!failed &&
         points.isEmpty &&
         poller.isEmpty &&
@@ -249,9 +399,11 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     Widget chart(
       String title,
       Map<String, List<ChartPoint>> series,
-      String unit,
-    ) => AnalyticsCard(
+      String unit, {
+      Widget? trailing,
+    }) => AnalyticsCard(
       title: title,
+      trailing: trailing,
       child: TimeChart(
         unit: unit,
         showSingleSeriesToggle: false,
@@ -260,6 +412,12 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       ),
     );
     final name = textOf(poller['name'], tr('Unknown'));
+    final sensorTemperature = sensorSeries(
+      points,
+      'temperatureC',
+      bucketMs,
+      convert: (c) => toDisplayTemp(c, tempUnit),
+    );
     return FoldSection(
       id: 'node-telemetry',
       title: trKey('nodeTelemetry.title'),
@@ -335,17 +493,19 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               scale: .001,
             ),
           }, ' V'),
-        if (has('temperatureC'))
+        if (has('temperatureC') || sensorTemperature.isNotEmpty)
           chart(
             trKey('nodeTelemetry.temperature')
                 .replaceAll('{{unit}}', tempSymbol(tempUnit)),
             {
-              trKey('nodeTelemetry.temperatureSeries'): telemetrySeries(
-                points,
-                'temperatureC',
-                bucketMs,
-                convert: (c) => toDisplayTemp(c, tempUnit),
-              ),
+              if (has('temperatureC'))
+                trKey('nodeTelemetry.temperatureSeries'): telemetrySeries(
+                  points,
+                  'temperatureC',
+                  bucketMs,
+                  convert: (c) => toDisplayTemp(c, tempUnit),
+                ),
+              ...sensorTemperature,
             },
             ' ${tempSymbol(tempUnit)}',
           ),
@@ -362,6 +522,19 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
             'RX': airtimeSeries(points, 'airtimeRxSecs', bucketMs),
             'TX': airtimeSeries(points, 'airtimeTxSecs', bucketMs),
           }, '%'),
+        for (final m in sensorMetrics)
+          if ((m.key == 'iaq'
+                  ? airQualitySeries(points, bucketMs)
+                  : sensorSeries(points, m.key, bucketMs, scale: m.scale))
+              case final lines when lines.isNotEmpty)
+            chart(
+              trKey('sensors.${m.title}'),
+              lines,
+              m.unit,
+              trailing: m.key == 'iaq'
+                  ? iaqChip(airQualityAccuracy(points), colors)
+                  : null,
+            ),
         if (poller.isNotEmpty || polling['latestReadingAt'] != null)
           InkWell(
             key: const ValueKey('poll-line'),
@@ -415,18 +588,28 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               label: trKey('foreignObservers.alsoChecked'),
             ),
           ),
-        if (foreign.isNotEmpty) ..._alsoReported(foreign, colors),
+        if (foreign.isNotEmpty)
+          ..._alsoReported(foreign, colors, also: poller.isNotEmpty),
         _request(),
       ],
     );
   }
 
   /// Foreign observers that check this node; never its poller or a standby.
-  List<Widget> _alsoReported(List<Json> foreign, BeaconColors colors) => [
+  /// [also] is false when no poller of this server checks it.
+  List<Widget> _alsoReported(
+    List<Json> foreign,
+    BeaconColors colors, {
+    bool also = true,
+  }) => [
     Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Text(
-        trKey('foreignObservers.alsoReportedBy'),
+        trKey(
+          also
+              ? 'foreignObservers.alsoReportedBy'
+              : 'foreignObservers.reportedBy',
+        ),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
@@ -455,8 +638,13 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
                       style: TextStyle(fontSize: 13, color: colors.primary),
                     ),
                     if ([
+                          // Older servers send no `local`.
                           if (f['claimed'] == false)
-                            trKey('foreignObservers.readingsOnly'),
+                            trKey(
+                              f['local'] == false
+                                  ? 'foreignObservers.claimStale'
+                                  : 'foreignObservers.readingsOnly',
+                            ),
                           textOf(f['pollHost']),
                           if (f['latestReadingAt'] != null)
                             age(f['latestReadingAt']),
@@ -477,7 +665,14 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               signedChip(colors.success),
               const SizedBox(width: 4),
             ],
-            foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
+            // No claim at all: an observer in local mode.
+            if (f['local'] == true)
+              localChip(
+                key: ValueKey('local-tag-${f['observerId']}'),
+                explanation: trKey('localPoller.sourceExplain'),
+              )
+            else
+              foreignChip(key: ValueKey('foreign-tag-${f['observerId']}')),
           ],
         ),
       ),

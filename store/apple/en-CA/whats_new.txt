@@ -1,6 +1,5 @@
-New in 2.3.0
-- Repeater telemetry (beta): battery, temperature, airtime and counters on repeater pages, Atlas cards and the map.
-- Poller view: see which repeaters a poller polls and how many slots it has free.
-- Accounts: sign in and your Atlas follows you between the app and the web.
-- Alerts by push or email: battery, offline, reboots and more.
-- Atlas: new tabs, tags, a 7 day range and an edit mode.
+New in 2.3.4
+- Sensors: repeaters with extra sensors show humidity, pressure, air quality, voltage, current and power, as charts on the node and as new Atlas tiles.
+- Alerts work on any repeater that sends telemetry, plus a new Telemetry stopped alert. Gone quiet offers 3 and 6 hours on every radio.
+- Atlas fills wide screens, and each Telemetry card says when its last reading was.
+- Local pollers are tagged.

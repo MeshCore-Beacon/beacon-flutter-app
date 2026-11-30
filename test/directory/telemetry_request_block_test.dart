@@ -443,7 +443,7 @@ void main() {
       ]);
     });
 
-    testWidgets('they are listed under Also reported by with a Foreign tag', (
+    testWidgets('they are listed under Reported by with a Foreign tag', (
       tester,
     ) async {
       final opened = <String>[];
@@ -453,7 +453,9 @@ void main() {
         foreign: [lakeside],
         onOpen: (kind, id) => opened.add('$kind:$id'),
       );
-      expect(find.text('Also reported by'), findsOneWidget);
+      // No poller of this server checks it, so they are not "also".
+      expect(find.text('Reported by'), findsOneWidget);
+      expect(find.text('Also reported by'), findsNothing);
       expect(find.text('Lakeside'), findsOneWidget);
       expect(find.textContaining('other.example.org'), findsOneWidget);
       expect(find.text('FOREIGN'), findsOneWidget);
@@ -486,13 +488,15 @@ void main() {
               'pollHost': null,
               'signed': false,
               'claimed': false,
+              'local': true,
               'latestReadingAt': null,
             },
           ],
         );
         expect(tester.takeException(), isNull);
         expect(find.text('SIGNED'), findsOneWidget);
-        expect(find.text('FOREIGN'), findsNWidgets(2));
+        expect(find.text('FOREIGN'), findsOneWidget);
+        expect(find.text('LOCAL'), findsOneWidget);
         expect(find.text('sends readings only'), findsOneWidget);
         // The signed, claimed entry gets no note.
         expect(find.textContaining('other.example.org'), findsOneWidget);
@@ -506,6 +510,103 @@ void main() {
         await tester.pumpAndSettle(const Duration(seconds: 13));
       });
     }
+
+    testWidgets(
+      'an unclaimed reporter is tagged Local, a claimed one Foreign',
+      (tester) async {
+        await pump(
+          tester,
+          readings: true,
+          foreign: [
+            lakeside,
+            {
+              ...lakeside,
+              'observerId': 'obs-local',
+              'claimed': false,
+              'local': true,
+            },
+            // An older server sends no claimed: it stays Foreign.
+            {...lakeside, 'observerId': 'obs-old'}..remove('claimed'),
+          ],
+        );
+        expect(
+          find.byKey(const ValueKey('local-tag-obs-local')),
+          findsOneWidget,
+        );
+        expect(find.text('LOCAL'), findsOneWidget);
+        expect(find.text('FOREIGN'), findsNWidgets(2));
+        await tester.tap(find.text('LOCAL'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.text(
+            'Polled by an observer in local mode, set up by its owner. This '
+            'server does not manage it.',
+          ),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle(const Duration(seconds: 13));
+      },
+    );
+
+    testWidgets('the section tag says Local when every reporter is unclaimed', (
+      tester,
+    ) async {
+      final local = {
+        ...lakeside,
+        'observerId': 'obs-local',
+        'claimed': false,
+        'local': true,
+      };
+      await pump(
+        tester,
+        readings: true,
+        telemetryForeign: 'all',
+        foreign: [local],
+      );
+      expect(find.text('LOCAL SOURCE'), findsOneWidget);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
+      await tester.tap(find.text('LOCAL SOURCE'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text(
+          'Polled by an observer in local mode, set up by its owner. This '
+          'server does not manage it.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+
+      await pump(
+        tester,
+        readings: true,
+        telemetryForeign: 'some',
+        foreign: [local],
+      );
+      expect(find.text('INCLUDES LOCAL READINGS'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
+
+      // One claimed reporter keeps the foreign wording.
+      await pump(
+        tester,
+        readings: true,
+        telemetryForeign: 'all',
+        foreign: [local, lakeside],
+      );
+      expect(find.text('FOREIGN SOURCE'), findsOneWidget);
+      expect(find.text('LOCAL SOURCE'), findsNothing);
+
+      // An older server sends no claimed: foreign.
+      await pump(
+        tester,
+        readings: true,
+        telemetryForeign: 'some',
+        foreign: [
+          {...lakeside}..remove('claimed'),
+        ],
+      );
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsOneWidget);
+      expect(find.text('INCLUDES LOCAL READINGS'), findsNothing);
+    });
 
     testWidgets('a poller and a foreign observer say it is checked twice', (
       tester,
@@ -523,12 +624,12 @@ void main() {
       tester,
     ) async {
       await pump(tester, readings: true, telemetryForeign: 'all');
-      expect(find.text('Foreign source'), findsOneWidget);
+      expect(find.text('FOREIGN SOURCE'), findsOneWidget);
       await pump(tester, readings: true, telemetryForeign: 'some');
-      expect(find.text('Includes foreign readings'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsOneWidget);
       await pump(tester, readings: true, telemetryForeign: 'none');
-      expect(find.text('Foreign source'), findsNothing);
-      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
     });
 
     testWidgets('a 2.3.0 server without the fields shows nothing new', (
@@ -541,7 +642,7 @@ void main() {
       );
       expect(find.text('Also reported by'), findsNothing);
       expect(find.text('FOREIGN'), findsNothing);
-      expect(find.text('Foreign source'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
       expect(find.byKey(const ValueKey('also-checked')), findsNothing);
     });
   });

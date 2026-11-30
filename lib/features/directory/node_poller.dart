@@ -111,6 +111,10 @@ class _SeatPainter extends CustomPainter {
       old.kind != kind || old.border != border;
 }
 
+/// A `/poller` answer with repeaters but no claim: an observer in local mode.
+bool isLocalPollerAnswer(Json data) =>
+    data['claim'] is! Map && rows(data['targets']).isNotEmpty;
+
 /// The Poller view of a node: its slots and the repeaters it polls.
 class NodePollerSection extends StatelessWidget {
   const NodePollerSection({super.key, required this.data, this.onOpenNode});
@@ -124,6 +128,7 @@ class NodePollerSection extends StatelessWidget {
     final colors = BeaconColors.of(context);
     final claim = data['claim'] is Map ? object(data['claim']) : null;
     final foreignReadings = (number(data['foreignReadings24h']) ?? 0).round();
+    if (isLocalPollerAnswer(data)) return _local(colors, foreignReadings);
     if (claim == null) {
       // No claim but foreign readings: an observer that only sends readings.
       if (foreignReadings > 0) {
@@ -167,6 +172,68 @@ class NodePollerSection extends StatelessWidget {
                 ],
               ),
             ),
+        ]),
+      ],
+    );
+  }
+
+  /// Local mode: the repeaters it sent readings for, with no claim to show.
+  Widget _local(BeaconColors colors, int foreignReadings) {
+    final targets = rows(data['targets']);
+    final readings = (number(data['readings24h']) ?? foreignReadings).round();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        section(trKey('nodePoller.readings24h'), [
+          // Same row as a claim's slot count: number, unit, tag at the right.
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      formatCount(readings.toDouble()),
+                      key: const ValueKey('poller-local-readings'),
+                      style: TextStyle(
+                        fontFamily: _mono,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: colors.bright,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        trKey('localPoller.readingsUnit'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: _mono,
+                          fontSize: 12,
+                          color: colors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              localChip(),
+            ],
+          ),
+          const SizedBox(height: 6),
+          KeyedSubtree(
+            key: const ValueKey('poller-local-note'),
+            child: _note(trKey('localPoller.note'), colors),
+          ),
+        ]),
+        section(trKey('nodePoller.targets'), [
+          for (final (i, t) in targets.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _card(t, colors, true, local: true),
+          ],
         ]),
       ],
     );
@@ -437,11 +504,24 @@ class NodePollerSection extends StatelessWidget {
   }
 
   // A foreign claim's targets are all unassigned here, so the role tag is left off.
-  Widget _card(Json t, BeaconColors colors, bool foreign) => LayoutBuilder(
-    builder: (context, box) => _cardBody(t, colors, box.maxWidth, foreign),
+  // [local] also drops what only a claim tells: origin, last reply, SNR, evidence.
+  Widget _card(
+    Json t,
+    BeaconColors colors,
+    bool foreign, {
+    bool local = false,
+  }) => LayoutBuilder(
+    builder: (context, box) =>
+        _cardBody(t, colors, box.maxWidth, foreign, local),
   );
 
-  Widget _cardBody(Json t, BeaconColors colors, double width, bool foreign) {
+  Widget _cardBody(
+    Json t,
+    BeaconColors colors,
+    double width,
+    bool foreign,
+    bool local,
+  ) {
     final name = textOf(t['name']);
     final nodeId = textOf(t['nodeId']);
     final open = onOpenNode;
@@ -542,17 +622,20 @@ class NodePollerSection extends StatelessWidget {
                     spacing: 4,
                     runSpacing: 4,
                     children: [
-                      requested
-                          ? _tag(
-                              trKey('nodePoller.originRequested'),
-                              colors.primary,
-                              fill: colors.primary.withValues(alpha: .1),
-                            )
-                          : _tag(
-                              trKey('nodePoller.originOwn'),
-                              colors.normal,
-                              fill: colors.muted.withValues(alpha: .12),
-                            ),
+                      if (local)
+                        ...const <Widget>[]
+                      else if (requested)
+                        _tag(
+                          trKey('nodePoller.originRequested'),
+                          colors.primary,
+                          fill: colors.primary.withValues(alpha: .1),
+                        )
+                      else
+                        _tag(
+                          trKey('nodePoller.originOwn'),
+                          colors.normal,
+                          fill: colors.muted.withValues(alpha: .12),
+                        ),
                       if (!foreign)
                         switch (role) {
                           'poller' => _tag(
@@ -579,7 +662,7 @@ class NodePollerSection extends StatelessWidget {
                 ),
               ],
             ),
-            if (state != null) ...[
+            if (state != null && !local) ...[
               const SizedBox(height: 5),
               Row(
                 children: [
@@ -611,10 +694,12 @@ class NodePollerSection extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ago(trKey('nodePoller.lastReply'), t['lastOk']),
-                const SizedBox(width: 8),
-                stat(trKey('nodePoller.snr'), _snr(t['claimedSnr']), signal),
-                const SizedBox(width: 8),
+                if (!local) ...[
+                  ago(trKey('nodePoller.lastReply'), t['lastOk']),
+                  const SizedBox(width: 8),
+                  stat(trKey('nodePoller.snr'), _snr(t['claimedSnr']), signal),
+                  const SizedBox(width: 8),
+                ],
                 // Uncoloured: the SNR beside it is the claim's, not this reading's.
                 stat(
                   trKey('pollerReading.rssi'),
@@ -625,22 +710,23 @@ class NodePollerSection extends StatelessWidget {
                 ago(trKey('nodePoller.reading'), t['latestReadingAt']),
               ],
             ),
-            const SizedBox(height: 7),
-            Text(
-              evidence > 0
-                  ? _fill('nodePoller.evidence', {
-                      'count': evidence,
-                      'snr': _snr(t['evidenceSnr']),
-                    })
-                  : trKey('nodePoller.noEvidence'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: _mono,
-                fontSize: 11,
-                color: evidence > 0 ? colors.muted : colors.dim,
+            if (!local) const SizedBox(height: 7),
+            if (!local)
+              Text(
+                evidence > 0
+                    ? _fill('nodePoller.evidence', {
+                        'count': evidence,
+                        'snr': _snr(t['evidenceSnr']),
+                      })
+                    : trKey('nodePoller.noEvidence'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: _mono,
+                  fontSize: 11,
+                  color: evidence > 0 ? colors.muted : colors.dim,
+                ),
               ),
-            ),
           ],
         ),
       ),
