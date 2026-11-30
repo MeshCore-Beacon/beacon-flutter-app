@@ -1823,6 +1823,19 @@
       "repeaters": "Répéteurs",
       "sourceAll": "Source locale",
       "sourceSome": "Inclut des mesures locales"
+    },
+    "sensors": {
+      "channel": "Canal {{n}}",
+      "humidity": "Humidité",
+      "pressure": "Pression",
+      "gas": "Gaz",
+      "airQuality": "Qualité de l’air",
+      "power": "Puissance",
+      "current": "Courant",
+      "sensorVoltage": "Tension du capteur",
+      "distance": "Distance",
+      "moisture": "Humidité du sol",
+      "light": "Luminosité"
     }
   }
 }

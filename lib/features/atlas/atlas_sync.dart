@@ -86,7 +86,7 @@ ServerAtlas? parseServerAtlas(Json doc) {
 /// observer by id, as a local pin only has that. An older server rejects the
 /// Telemetry fields, so without [telemetry] they stay out, and without [poller]
 /// so does a pinned Poller view. Without [week] a 7 day range goes out as three
-/// days.
+/// days, and without [sensors] tiles that hold a sensor tile stay out.
 Json atlasPutBody(
   SavedAtlas saved,
   Map<String, String> keys,
@@ -94,6 +94,7 @@ Json atlasPutBody(
   bool telemetry = true,
   bool poller = true,
   bool week = true,
+  bool sensors = true,
 }) => {
   'baseRevision': revision,
   'range': effectiveRange(saved.range, week).id,
@@ -105,7 +106,8 @@ Json atlasPutBody(
           'publicKey': pin.publicKey,
           'name': pin.name,
           'tiles': ?pin.tiles,
-          if (telemetry) 'telemetryTiles': ?pin.telemetryTiles,
+          if (telemetry && (sensors || !hasSensorTile(pin.telemetryTiles)))
+            'telemetryTiles': ?pin.telemetryTiles,
           'view':
               ?((pin.view == AtlasView.telemetry && !telemetry) ||
                   (pin.view == AtlasView.poller && !poller)
@@ -197,6 +199,31 @@ SavedAtlas carryTelemetry(SavedAtlas server, SavedAtlas local) {
             view: pin.view == null && mine[pin.key]!.view == AtlasView.telemetry
                 ? AtlasView.telemetry
                 : pin.view,
+          )
+        else
+          pin,
+    ],
+  );
+}
+
+/// Against a server that does not store sensor tiles, a card's tiles that hold
+/// one went out as the default, so the local choice stays.
+SavedAtlas carrySensors(SavedAtlas server, SavedAtlas local) {
+  final mine = {for (final pin in local.pins) pin.key: pin};
+  return server.copyWith(
+    pins: [
+      for (final pin in server.pins)
+        if (pin.isNode &&
+            pin.telemetryTiles == null &&
+            hasSensorTile(mine[pin.key]?.telemetryTiles))
+          AtlasPin.node(
+            id: pin.id!,
+            publicKey: pin.publicKey!,
+            name: pin.name,
+            observerId: pin.observerId,
+            tiles: pin.tiles,
+            telemetryTiles: mine[pin.key]!.telemetryTiles,
+            view: pin.view,
           )
         else
           pin,

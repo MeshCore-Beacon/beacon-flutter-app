@@ -4,6 +4,7 @@ import 'package:beacon/core/api.dart';
 import 'package:beacon/core/strings.dart';
 import 'package:beacon/core/units.dart';
 import 'package:beacon/features/analytics/charts.dart';
+import 'package:beacon/features/analytics/transforms.dart';
 import 'package:beacon/features/directory/directory.dart';
 import 'package:beacon/features/directory/node_telemetry.dart';
 import 'package:flutter/material.dart';
@@ -120,6 +121,99 @@ void main() {
 
     test('no points gives no series', () {
       expect(telemetrySeries([], 'batteryMv', hour), isEmpty);
+    });
+  });
+
+  group('sensors', () {
+    Map<String, dynamic> sensed(int t, List<Map<String, dynamic>> sensors) =>
+        point(t, {'sensors': sensors});
+
+    test('points without sensors have no channels and no chart data', () {
+      final points = [
+        point(0),
+        point(hour, {'sensors': null}),
+      ];
+      expect(sensorChannels(points, 'humidityPct'), isEmpty);
+      expect(sensorSeries(points, 'humidityPct', hour), isEmpty);
+      expect(hasChartData(points), false);
+    });
+
+    test('a node with only sensor data has chart data', () {
+      for (final key in ['temperatureC', 'humidityPct', 'luminosityLux']) {
+        expect(
+          hasChartData([
+            sensed(0, [
+              {'channel': 2, key: 1.5},
+            ]),
+          ]),
+          true,
+          reason: key,
+        );
+      }
+      // A channel with nothing a chart draws is not data.
+      expect(
+        hasChartData([
+          sensed(0, [
+            {'channel': 2, 'iaqAccuracy': 3},
+          ]),
+        ]),
+        false,
+      );
+    });
+
+    test('one series per channel, lowest first, each with its own gaps', () {
+      final series = sensorSeries(
+        [
+          sensed(0, [
+            {'channel': 3, 'humidityPct': 60},
+            {'channel': 2, 'humidityPct': 45.5},
+          ]),
+          sensed(hour, [
+            {'channel': 3, 'humidityPct': 61},
+          ]),
+          // Three hours on: the line breaks after the second point.
+          sensed(4 * hour, [
+            {'channel': 2, 'humidityPct': 47},
+          ]),
+        ],
+        'humidityPct',
+        hour,
+      );
+      expect(series.keys, ['Channel 2', 'Channel 3']);
+      expect(series['Channel 2']!.map((p) => p.y), [45.5, null, null, 47]);
+      expect(series['Channel 3']!.map((p) => p.y), [60, 61, null, null]);
+      expect(series['Channel 2']!.map((p) => p.x), [
+        0,
+        hour,
+        2 * hour,
+        4 * hour,
+      ]);
+    });
+
+    test('gas is kilohms, and a channel with an index has no gas line', () {
+      final points = [
+        sensed(0, [
+          {'channel': 2, 'gasOhms': 50000},
+          {'channel': 3, 'gasOhms': 61000, 'iaq': 50, 'iaqAccuracy': 3},
+        ]),
+      ];
+      expect(sensorChannels(points, 'gasOhms'), [2]);
+      expect(sensorChannels(points, 'iaq'), [3]);
+      final gas = sensorMetrics.firstWhere((m) => m.key == 'gasOhms');
+      final series = sensorSeries(points, gas.key, hour, scale: gas.scale);
+      expect(series.keys, ['Channel 2']);
+      expect(series['Channel 2']!.single.y, closeTo(50, 1e-9));
+    });
+
+    test('a sensor without a channel is skipped', () {
+      expect(
+        sensorChannels([
+          sensed(0, [
+            {'humidityPct': 45.5},
+          ]),
+        ], 'humidityPct'),
+        isEmpty,
+      );
     });
   });
 
@@ -405,6 +499,138 @@ void main() {
       expect(find.text('BATTERY (V)'), findsOneWidget);
       expect(find.text('TEMPERATURE (°C)'), findsNothing);
       expect(find.text('AIRTIME TX AND RX (% OF TIME)'), findsNothing);
+    });
+
+    Map<String, List<ChartPoint>> seriesOf(WidgetTester tester, String title) =>
+        tester
+            .widget<TimeChart>(
+              find.descendant(
+                of: find.ancestor(
+                  of: find.text(title),
+                  matching: find.byType(AnalyticsCard),
+                ),
+                matching: find.byType(TimeChart),
+              ),
+            )
+            .series;
+    const sensorTitles = [
+      'HUMIDITY',
+      'PRESSURE',
+      'GAS',
+      'AIR QUALITY',
+      'SENSOR VOLTAGE',
+      'CURRENT',
+      'POWER',
+      'DISTANCE',
+      'MOISTURE',
+      'LIGHT',
+    ];
+
+    testWidgets('no sensor chart without sensors', (tester) async {
+      await pump(tester, telemetry: data());
+      for (final title in sensorTitles) {
+        expect(find.text(title), findsNothing, reason: title);
+      }
+      expect(seriesOf(tester, 'TEMPERATURE (°C)').keys, ['Temperature']);
+    });
+
+    testWidgets('a chart per sensor measurement, a line per channel', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        telemetry: {
+          'polled': true,
+          'points': [
+            point(now - 2 * hour, {
+              'batteryMv': 3940,
+              'sensors': [
+                {
+                  'channel': 2,
+                  'temperatureC': 21.4,
+                  'humidityPct': 45.5,
+                  'pressureHpa': 1013.2,
+                  'iaq': 50,
+                  'iaqAccuracy': 3,
+                },
+                {
+                  'channel': 3,
+                  'voltageV': 8.7,
+                  'currentA': 0.122,
+                  'powerW': 1.061,
+                  'humidityPct': 60,
+                },
+              ],
+            }),
+          ],
+        },
+      );
+      expect(seriesOf(tester, 'HUMIDITY').keys, ['Channel 2', 'Channel 3']);
+      expect(seriesOf(tester, 'PRESSURE').keys, ['Channel 2']);
+      expect(seriesOf(tester, 'AIR QUALITY').keys, ['Channel 2']);
+      expect(seriesOf(tester, 'SENSOR VOLTAGE').keys, ['Channel 3']);
+      expect(seriesOf(tester, 'CURRENT').keys, ['Channel 3']);
+      expect(seriesOf(tester, 'POWER')['Channel 3']!.single.y, 1.061);
+      for (final title in ['GAS', 'DISTANCE', 'MOISTURE', 'LIGHT']) {
+        expect(find.text(title), findsNothing, reason: title);
+      }
+      // The repeater sent no temperature of its own; the sensor's still shows.
+      expect(seriesOf(tester, 'TEMPERATURE (°C)').keys, ['Channel 2']);
+    });
+
+    testWidgets('the less common measurements chart the same way', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        telemetry: {
+          'polled': true,
+          'points': [
+            point(now - hour, {
+              'sensors': [
+                {
+                  'channel': 2,
+                  'gasOhms': 50000,
+                  'distanceM': 1.5,
+                  'percent': 33,
+                  'luminosityLux': 120,
+                },
+              ],
+            }),
+          ],
+        },
+      );
+      expect(seriesOf(tester, 'GAS')['Channel 2']!.single.y, closeTo(50, 1e-9));
+      expect(seriesOf(tester, 'DISTANCE').keys, ['Channel 2']);
+      expect(seriesOf(tester, 'MOISTURE').keys, ['Channel 2']);
+      expect(seriesOf(tester, 'LIGHT').keys, ['Channel 2']);
+      expect(find.text('AIR QUALITY'), findsNothing);
+    });
+
+    testWidgets('sensor temperature joins the temperature chart in the unit', (
+      tester,
+    ) async {
+      final telemetry = data();
+      (telemetry['points'] as List).add(
+        point(now - hour, {
+          'sensors': [
+            {'channel': 2, 'temperatureC': 35},
+          ],
+        }),
+      );
+      await pump(tester, telemetry: telemetry, temperatureUnit: 'f');
+      final series = seriesOf(tester, 'TEMPERATURE (°F)');
+      expect(series.keys, ['Temperature', 'Channel 2']);
+      expect(series['Channel 2']!.last.y, closeTo(95, 1e-9));
+      expect(find.text('TEMPERATURE (°F)'), findsOneWidget);
+    });
+
+    testWidgets('the channel label is translated', (tester) async {
+      language = 'fr';
+      addTearDown(() => language = 'en');
+      expect(channelLabel(2), 'Canal 2');
+      language = 'sv';
+      expect(channelLabel(3), 'Kanal 3');
     });
 
     testWidgets('the range dropdown asks for another window', (tester) async {

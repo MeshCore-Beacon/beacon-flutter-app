@@ -47,6 +47,7 @@ class FakeServer {
   bool infoDown = false;
   int? staleAfter;
   bool atlasTelemetry = false, atlas7d = false, atlasPoller = false;
+  bool sensors = false;
 
   Map<String, dynamic> get doc => {
     'revision': revision,
@@ -72,6 +73,7 @@ class FakeServer {
           'atlasTelemetry': atlasTelemetry,
           'atlas7d': atlas7d,
           'atlasPoller': atlasPoller,
+          'sensors': sensors,
         },
       });
     }
@@ -104,6 +106,19 @@ class FakeServer {
       return http.Response(
         jsonEncode({
           'error': {'code': 'validation', 'message': 'bad range'},
+        }),
+        422,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    // An older server does not know the sensor tiles.
+    if (!sensors &&
+        (body['pins'] as List).any(
+          (p) => hasSensorTile((p['telemetryTiles'] as List?)?.cast<String>()),
+        )) {
+      return http.Response(
+        jsonEncode({
+          'error': {'code': 'validation', 'message': 'bad tile'},
         }),
         422,
         headers: {'content-type': 'application/json'},
@@ -251,6 +266,52 @@ void main() {
       final sent = (jsonDecode(fake.puts.last.body)['pins'] as List).single;
       expect(sent['view'], 'telemetry');
       expect(sent['telemetryTiles'], ['noise', 'battery', 'uptime', 'airtime']);
+    });
+  });
+
+  group('sensor tiles', () {
+    const tiles = ['battery', 'humidity', 'pressure', 'airtime'];
+    AtlasPin sensorPin() => AtlasPin.node(
+      id: nodeId,
+      publicKey: key,
+      name: 'Hill',
+      telemetryTiles: tiles,
+      view: AtlasView.telemetry,
+    );
+
+    test(
+      'a server without them is not sent them and the local copy keeps them',
+      () async {
+        final fake = FakeServer()..atlasTelemetry = true;
+        final r = await rig(marked: true, fake: fake);
+        final store = r.store;
+        await store.idle;
+        store.update((v) => v.appended(sensorPin()));
+        await store.idle;
+        final sent = (jsonDecode(fake.puts.last.body)['pins'] as List).single;
+        expect((sent as Map).containsKey('telemetryTiles'), false);
+        expect(sent['view'], 'telemetry');
+        expect(store.notice, isNull);
+        expect(store.saved.pins.single.telemetryTiles, tiles);
+        expect(cachedPins(r.prefs).single['telemetryTiles'], tiles);
+        // A reload takes the server copy and still keeps the local tiles.
+        await store.sync();
+        expect(store.saved.pins.single.telemetryTiles, tiles);
+      },
+    );
+
+    test('a server with the flag gets them', () async {
+      final fake = FakeServer()
+        ..atlasTelemetry = true
+        ..sensors = true;
+      final r = await rig(marked: true, fake: fake);
+      final store = r.store;
+      await store.idle;
+      store.update((v) => v.appended(sensorPin()));
+      await store.idle;
+      final sent = (jsonDecode(fake.puts.last.body)['pins'] as List).single;
+      expect(sent['telemetryTiles'], tiles);
+      expect(store.saved.pins.single.telemetryTiles, tiles);
     });
   });
 

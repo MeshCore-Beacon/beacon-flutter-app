@@ -12,6 +12,7 @@ class ServerFeatures {
     this.atlasTelemetry = false,
     this.atlasPoller = false,
     this.atlas7d = false,
+    this.sensors = false,
     this.mapTelemetry = false,
     this.appDeviceLabel = false,
     this.temperatureUnit = 'c',
@@ -31,6 +32,7 @@ class ServerFeatures {
       atlasTelemetry = false,
       atlasPoller = false,
       atlas7d = false,
+      sensors = false,
       mapTelemetry = false,
       appDeviceLabel = false,
       temperatureUnit = 'c',
@@ -55,6 +57,7 @@ class ServerFeatures {
       atlasTelemetry: f['atlasTelemetry'] == true,
       atlasPoller: f['atlasPoller'] == true,
       atlas7d: f['atlas7d'] == true,
+      sensors: f['sensors'] == true,
       mapTelemetry: f['mapTelemetry'] == true,
       appDeviceLabel: f['appDeviceLabel'] == true,
       temperatureUnit: d['temperatureUnit'] == 'f' ? 'f' : 'c',
@@ -84,6 +87,9 @@ class ServerFeatures {
 
   /// The Atlas takes a 7 day range, and the account Atlas stores it.
   final bool atlas7d;
+
+  /// Readings carry sensor channels, and the account Atlas stores sensor tiles.
+  final bool sensors;
 
   /// Map labels may carry the latest telemetry; the toggle hides without it.
   final bool mapTelemetry;

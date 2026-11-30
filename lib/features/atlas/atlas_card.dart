@@ -174,7 +174,7 @@ class _AtlasCardState extends State<AtlasCard> {
   final _body = GlobalKey();
   double? _held;
   String _tempUnit = 'c';
-  bool _atlasTelemetry = false;
+  bool _atlasTelemetry = false, _sensors = false;
 
   AtlasPin get pin => widget.pin;
   Json? get node => _queries['node']?.data as Json?;
@@ -195,6 +195,7 @@ class _AtlasCardState extends State<AtlasCard> {
       setState(() {
         _tempUnit = f.temperatureUnit;
         _atlasTelemetry = f.atlasTelemetry;
+        _sensors = f.sensors;
       });
     });
     _sync();
@@ -1137,11 +1138,21 @@ class _AtlasCardState extends State<AtlasCard> {
         widget.now,
       );
       final tiles = pin.telemetryTiles ?? defaultTelemetryTiles;
+      // A gas sensor that sends an air quality index is named for what it shows.
+      String tileName(String tile) => trKey(
+        tile == 'gas' && sample.gasIsIaq
+            ? 'sensors.airQuality'
+            : sensorTileIds.contains(tile)
+            ? 'sensors.$tile'
+            : 'atlasTelemetry.$tile',
+      );
       final free = {
         for (final tile in telemetryTileIds)
+          // Not every repeater has these, so they are offered only with data.
           if (!tiles.contains(tile) &&
-              (tile != 'temperature' || sample.hasTemperature))
-            tile: trKey('atlasTelemetry.$tile'),
+              (tile != 'temperature' || sample.has(tile)) &&
+              (!sensorTileIds.contains(tile) || (_sensors && sample.has(tile))))
+            tile: tileName(tile),
       };
       String rate(double v) =>
           '${v < 10 ? v.toStringAsFixed(1) : formatCount(v.roundToDouble())}/h';
@@ -1191,17 +1202,31 @@ class _AtlasCardState extends State<AtlasCard> {
             if (latest != null && sample.rssi != null) {
               sub = '${sample.rssi!.round()} dBm';
             }
+          case 'humidity':
+            format = (v) => '${v.toStringAsFixed(1)} %';
+          case 'pressure':
+            format = (v) => '${v.toStringAsFixed(1)} hPa';
+          case 'gas':
+            format = sample.gasIsIaq
+                ? (v) => 'IAQ ${v.round()}'
+                : (v) => '${v.toStringAsFixed(1)} kΩ';
+          case 'power':
+            format = (v) => '${v.toStringAsFixed(3)} W';
+          case 'current':
+            format = (v) => '${v.toStringAsFixed(3)} A';
+          case 'sensorVoltage':
+            format = (v) => '${v.toStringAsFixed(2)} V';
           default:
             peak = counter = true;
             format = rate;
         }
         final value = latest == null ? null : format(latest);
         final dots = values.length < dotsBelow;
-        final metric = trKey('atlasTelemetry.$tile');
+        final metric = tileName(tile);
         return AtlasStatTile(
           key: ValueKey('telemetry-$tile'),
           label: TilePicker(
-            label: trKey('atlasTelemetry.$tile'),
+            label: metric,
             options: free,
             onPick: (next) => widget.onTelemetryTilesChange([
               for (final (i, old) in tiles.indexed) i == slot ? next : old,

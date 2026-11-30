@@ -73,6 +73,8 @@ class AtlasStore extends ChangeNotifier {
   bool _pollerSync = false;
   // Whether the server stores the 7 day range; otherwise the local copy keeps it.
   bool _weekSync = false;
+  // Whether the server stores sensor tiles; otherwise the local copy keeps them.
+  bool _sensorSync = false;
   bool _disposed = false;
   int _changes = 0;
   Future<void>? _job;
@@ -193,7 +195,11 @@ class AtlasStore extends ChangeNotifier {
   /// saved copy unless given.
   SavedAtlas _kept(SavedAtlas server, [SavedAtlas? local]) {
     local ??= saved;
-    var atlas = _telemetrySync ? server : carryTelemetry(server, local);
+    var atlas = !_telemetrySync
+        ? carryTelemetry(server, local)
+        : _sensorSync
+        ? server
+        : carrySensors(server, local);
     if (!_pollerSync) atlas = carryPoller(atlas, local);
     return _weekSync ? atlas : carryWeek(atlas, local);
   }
@@ -205,6 +211,7 @@ class AtlasStore extends ChangeNotifier {
     _telemetrySync = features.atlasTelemetry;
     _pollerSync = features.atlasPoller;
     _weekSync = features.atlas7d;
+    _sensorSync = features.sensors;
     return true;
   }
 
@@ -301,6 +308,7 @@ class AtlasStore extends ChangeNotifier {
         telemetry: _telemetrySync,
         poller: _pollerSync,
         week: _weekSync,
+        sensors: _sensorSync,
       );
       doc = await account!.api.putAtlas(
         _revision!,

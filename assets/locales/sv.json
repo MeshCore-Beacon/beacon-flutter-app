@@ -1772,6 +1772,19 @@
       "repeaters": "Repeatrar",
       "sourceAll": "Lokal källa",
       "sourceSome": "Innehåller lokala mätvärden"
+    },
+    "sensors": {
+      "channel": "Kanal {{n}}",
+      "humidity": "Luftfuktighet",
+      "pressure": "Lufttryck",
+      "gas": "Gas",
+      "airQuality": "Luftkvalitet",
+      "power": "Effekt",
+      "current": "Ström",
+      "sensorVoltage": "Sensorspänning",
+      "distance": "Avstånd",
+      "moisture": "Markfuktighet",
+      "light": "Ljus"
     }
   }
 }

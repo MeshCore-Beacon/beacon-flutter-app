@@ -33,6 +33,17 @@ const dotsBelow = 8;
 bool useDots(List<double?> values) =>
     values.whereType<double>().length < dotsBelow;
 
+/// The reading field behind each sensor tile. Gas reads `iaq` instead on a
+/// channel that reports it.
+const sensorTileFields = {
+  'humidity': 'humidityPct',
+  'pressure': 'pressureHpa',
+  'gas': 'gasOhms',
+  'power': 'powerW',
+  'current': 'currentA',
+  'sensorVoltage': 'voltageV',
+};
+
 class TelemetrySample {
   const TelemetrySample({
     required this.values,
@@ -44,11 +55,13 @@ class TelemetrySample {
     required this.rebooted,
     required this.readings,
     required this.latestAt,
+    this.gasIsIaq = false,
   });
 
   /// Per tile id: one value per reading that carried it, oldest first. Battery
   /// is volts, airtime a percent of time, packets and errors per hour, signal
-  /// the SNR.
+  /// the SNR. A sensor tile holds the lowest channel that carries it; gas is
+  /// kΩ, or the air quality index when [gasIsIaq].
   final Map<String, List<double>> values;
 
   /// Per tile id: when each of [values] was read, epoch ms.
@@ -70,8 +83,11 @@ class TelemetrySample {
   /// Newest reading in the window, epoch ms.
   final int? latestAt;
 
+  /// The gas tile's channel reports an air quality index, not a resistance.
+  final bool gasIsIaq;
+
   double? latest(String tile) => values[tile]!.lastOrNull;
-  bool get hasTemperature => values['temperature']!.isNotEmpty;
+  bool has(String tile) => values[tile]!.isNotEmpty;
 }
 
 /// Reads [telemetry] (the node readings route) into the window of [range]
@@ -96,6 +112,20 @@ TelemetrySample summarizeTelemetry(Json? telemetry, AtlasRange range, int now) {
   // The same goes for transmit and receive together.
   double? share(double? v) => v == null || v > 100 ? null : v;
   double? txShare, rxShare, sent, rssi;
+  // Each sensor tile follows one channel, picked once over the whole window.
+  int? lowest(List<int> channels) => channels.firstOrNull;
+  final gasChannel = lowest(
+    ({
+      ...sensorChannels(points, 'gasOhms'),
+      ...sensorChannels(points, 'iaq'),
+    }).toList()..sort(),
+  );
+  final gasIsIaq =
+      gasChannel != null && sensorChannels(points, 'iaq').contains(gasChannel);
+  final sensorChannel = {
+    for (final MapEntry(key: tile, value: field) in sensorTileFields.entries)
+      tile: tile == 'gas' ? gasChannel : lowest(sensorChannels(points, field)),
+  };
   for (final p in points) {
     void put(String id, double? value) {
       if (value == null) return;
@@ -122,6 +152,20 @@ TelemetrySample summarizeTelemetry(Json? telemetry, AtlasRange range, int now) {
     if (received != null) sent = rate(p, 'packetsSent', 3600);
     put('errors', rate(p, 'receiveErrors', 3600));
     if (finite(p['lastSnrDb']) != null) rssi = finite(p['lastRssiDb']);
+    for (final s in rows(p['sensors'])) {
+      final channel = finite(s['channel'])?.toInt();
+      for (final MapEntry(key: tile, value: field)
+          in sensorTileFields.entries) {
+        if (channel == null || channel != sensorChannel[tile]) continue;
+        if (tile != 'gas') {
+          put(tile, finite(s[field]));
+        } else if (gasIsIaq) {
+          put(tile, finite(s['iaq']));
+        } else if (finite(s['gasOhms']) case final ohms?) {
+          put(tile, ohms / 1000);
+        }
+      }
+    }
   }
   final uptime = values['uptime']!;
   return TelemetrySample(
@@ -137,5 +181,6 @@ TelemetrySample summarizeTelemetry(Json? telemetry, AtlasRange range, int now) {
     ].isNotEmpty,
     readings: points.length,
     latestAt: points.isEmpty ? null : finite(points.last['t'])?.toInt(),
+    gasIsIaq: gasIsIaq,
   );
 }

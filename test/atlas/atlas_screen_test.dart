@@ -81,6 +81,7 @@ class Server {
   Completer<void>? holdObserver;
   bool activity404 = false;
   bool polling = true, atlasTelemetry = false, atlas7d = false;
+  bool sensors = false;
   int? atlasLimit;
   String temperatureUnit = 'c';
 
@@ -143,6 +144,7 @@ class Server {
           'polling': polling,
           'atlasTelemetry': atlasTelemetry,
           'atlas7d': atlas7d,
+          'sensors': sensors,
         },
         'display': {'temperatureUnit': temperatureUnit},
         if (atlasLimit != null) 'limits': {'atlas': atlasLimit},
@@ -735,6 +737,193 @@ void main() {
       );
       expect(find.text('NOISE FLOOR'), findsOneWidget);
       await close(tester);
+    });
+
+    group('sensor tiles', () {
+      // The server's own example point, an hour old.
+      void withSensors() => fake.readings = [
+        ...fake.readings,
+        {
+          't': tick - 3600000,
+          'readings': 2,
+          'sensors': [
+            {
+              'channel': 2,
+              'temperatureC': 21.4,
+              'humidityPct': 45.5,
+              'pressureHpa': 1013.2,
+              'iaq': 50,
+              'iaqAccuracy': 3,
+            },
+            {'channel': 3, 'voltageV': 8.7, 'currentA': 0.122, 'powerW': 1.061},
+          ],
+        },
+      ];
+      Future<void> openPicker(WidgetTester tester) async {
+        await pump(
+          tester,
+          pins: [
+            nodePin({'view': 'telemetry'}),
+          ],
+        );
+        await tester.tap(find.text('NOISE FLOOR'));
+        await tester.pumpAndSettle();
+      }
+
+      const names = [
+        'Humidity',
+        'Pressure',
+        // The fixture's gas sensor sends an air quality index, so the tile is named for it.
+        'Air quality',
+        'Power',
+        'Current',
+        'Sensor voltage',
+      ];
+
+      testWidgets('are offered with data on a server that has them', (
+        tester,
+      ) async {
+        fake.sensors = true;
+        withSensors();
+        await openPicker(tester);
+        for (final name in names) {
+          expect(find.text(name), findsOneWidget, reason: name);
+        }
+        await close(tester);
+      });
+
+      testWidgets('are not offered without readings for them', (tester) async {
+        fake.sensors = true;
+        await openPicker(tester);
+        for (final name in names) {
+          expect(find.text(name), findsNothing, reason: name);
+        }
+        expect(find.text('Packets'), findsOneWidget);
+        await close(tester);
+      });
+
+      testWidgets('only the ones with data are offered', (tester) async {
+        fake.sensors = true;
+        fake.readings = [
+          {
+            't': tick - 3600000,
+            'sensors': [
+              {'channel': 2, 'humidityPct': 45.5},
+            ],
+          },
+        ];
+        await openPicker(tester);
+        expect(find.text('Humidity'), findsOneWidget);
+        expect(find.text('Pressure'), findsNothing);
+        await close(tester);
+      });
+
+      testWidgets('are not offered on a server without them', (tester) async {
+        withSensors();
+        await openPicker(tester);
+        for (final name in names) {
+          expect(find.text(name), findsNothing, reason: name);
+        }
+        await close(tester);
+      });
+
+      testWidgets('picking one stores it and shows its value', (tester) async {
+        fake.sensors = true;
+        withSensors();
+        final prefs = await pump(
+          tester,
+          pins: [
+            nodePin({'view': 'telemetry'}),
+          ],
+        );
+        await tester.tap(find.text('NOISE FLOOR'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Humidity'));
+        await tester.pumpAndSettle();
+        expect(savedPins(prefs).single['telemetryTiles'], [
+          'battery',
+          'humidity',
+          'uptime',
+          'airtime',
+        ]);
+        expect(find.text('HUMIDITY'), findsOneWidget);
+        expect(find.text('45.5 %'), findsOneWidget);
+        await close(tester);
+      });
+
+      for (final (tiles, shown) in [
+        (
+          ['humidity', 'pressure', 'gas', 'power'],
+          ['45.5 %', '1013.2 hPa', 'IAQ 50', '1.061 W'],
+        ),
+        (
+          ['current', 'sensorVoltage', 'battery', 'noise'],
+          ['0.122 A', '8.70 V'],
+        ),
+      ]) {
+        testWidgets('show ${shown.join(', ')}', (tester) async {
+          fake.sensors = true;
+          withSensors();
+          await pump(
+            tester,
+            pins: [
+              nodePin({'view': 'telemetry', 'telemetryTiles': tiles}),
+            ],
+          );
+          for (final value in shown) {
+            expect(find.text(value), findsOneWidget, reason: value);
+          }
+          // A reading is not a counter: no per-hour rate, no pair needed.
+          expect(find.textContaining('/h'), findsNothing);
+          expect(find.text('Needs two status readings'), findsNothing);
+          await close(tester);
+        });
+      }
+
+      testWidgets('gas without an index is kilohms', (tester) async {
+        fake.sensors = true;
+        fake.readings = [
+          {
+            't': tick - 3600000,
+            'sensors': [
+              {'channel': 2, 'gasOhms': 50000},
+            ],
+          },
+        ];
+        await pump(
+          tester,
+          pins: [
+            nodePin({
+              'view': 'telemetry',
+              'telemetryTiles': ['gas', 'noise', 'uptime', 'airtime'],
+            }),
+          ],
+        );
+        expect(find.text('50.0 kΩ'), findsOneWidget);
+        await close(tester);
+      });
+
+      testWidgets('a chosen tile with no data says so', (tester) async {
+        await pump(
+          tester,
+          pins: [
+            nodePin({
+              'view': 'telemetry',
+              'telemetryTiles': ['humidity', 'battery', 'uptime', 'noise'],
+            }),
+          ],
+        );
+        expect(find.text('HUMIDITY'), findsOneWidget);
+        final tile = find.byKey(const ValueKey('telemetry-humidity'));
+        expect(
+          find.descendant(
+            of: tile,
+            matching: find.text('No readings in this window'),
+          ),
+          findsOneWidget,
+        );
+        await close(tester);
+      });
     });
 
     testWidgets('pins the view', (tester) async {

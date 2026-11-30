@@ -179,6 +179,23 @@ void main() {
       expect(off.mapTelemetry, false);
     });
 
+    test('sensors is off unless the server says so', () {
+      expect(ServerFeatures.fromInfo({'features': {}}).sensors, false);
+      expect(
+        ServerFeatures.fromInfo({
+          'features': {'sensors': 'yes'},
+        }).sensors,
+        false,
+      );
+      expect(
+        ServerFeatures.fromInfo({
+          'features': {'sensors': true},
+        }).sensors,
+        true,
+      );
+      expect(const ServerFeatures.off().sensors, false);
+    });
+
     test('wrong types fall back to off', () {
       final f = ServerFeatures.fromInfo({
         'features': {'polling': 'yes', 'accounts': 3},

@@ -1772,6 +1772,19 @@
       "repeaters": "Repeaters",
       "sourceAll": "Local source",
       "sourceSome": "Includes local readings"
+    },
+    "sensors": {
+      "channel": "Channel {{n}}",
+      "humidity": "Humidity",
+      "pressure": "Pressure",
+      "gas": "Gas",
+      "airQuality": "Air quality",
+      "power": "Power",
+      "current": "Current",
+      "sensorVoltage": "Sensor voltage",
+      "distance": "Distance",
+      "moisture": "Moisture",
+      "light": "Light"
     }
   }
 }

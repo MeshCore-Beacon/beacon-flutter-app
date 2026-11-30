@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:beacon/core/json.dart';
 import 'package:beacon/features/account/request_text.dart';
+import 'package:beacon/features/atlas/atlas.dart';
 import 'package:beacon/features/atlas/atlas_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,31 @@ void main() {
       if (tiles != null) expect(tiles.toSet(), hasLength(4));
       expect((pin['name'] as String).runes.length, lessThanOrEqualTo(160));
     }
+  });
+
+  test('sensor tiles go only to a server that takes them', () {
+    final atlas = SavedAtlas(
+      pins: [
+        AtlasPin.node(
+          id: '11111111-1111-4111-8111-111111111111',
+          publicKey: _a,
+          name: 'Hill',
+          telemetryTiles: const ['humidity', 'pressure', 'gas', 'power'],
+        ),
+      ],
+    );
+    Json pin({required bool sensors}) =>
+        (atlasPutBody(atlas, const {}, 7, sensors: sensors)['pins'] as List)
+            .cast<Json>()
+            .single;
+    // The server answers 422 to an id it does not know.
+    expect(pin(sensors: false).containsKey('telemetryTiles'), isFalse);
+    expect(pin(sensors: true)['telemetryTiles'], [
+      'humidity',
+      'pressure',
+      'gas',
+      'power',
+    ]);
   });
 
   // A telemetry request as GET /me/telemetry-requests marshals it: poller

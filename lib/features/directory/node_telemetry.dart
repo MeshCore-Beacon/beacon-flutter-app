@@ -44,13 +44,82 @@ String? readingsLine(List<Json> points, String unit) {
 }
 
 /// Whether any point carries a value a chart in this section draws.
-bool hasChartData(List<Json> points) => const [
-  'batteryMv',
-  'temperatureC',
-  'noiseFloorDb',
-  'airtimeTxSecs',
-  'airtimeRxSecs',
-].any((k) => points.any((p) => number(p[k]) != null));
+bool hasChartData(List<Json> points) =>
+    const [
+      'batteryMv',
+      'temperatureC',
+      'noiseFloorDb',
+      'airtimeTxSecs',
+      'airtimeRxSecs',
+    ].any((k) => points.any((p) => number(p[k]) != null)) ||
+    [
+      'temperatureC',
+      for (final m in sensorMetrics) m.key,
+    ].any((k) => sensorChannels(points, k).isNotEmpty);
+
+/// A sensor measurement the section charts, one line per channel.
+typedef SensorMetric = ({String key, String title, String unit, double scale});
+
+/// Sensor temperature is not here: it joins the temperature chart.
+const List<SensorMetric> sensorMetrics = [
+  (key: 'humidityPct', title: 'humidity', unit: '%', scale: 1),
+  (key: 'pressureHpa', title: 'pressure', unit: ' hPa', scale: 1),
+  (key: 'gasOhms', title: 'gas', unit: ' kΩ', scale: .001),
+  (key: 'iaq', title: 'airQuality', unit: '', scale: 1),
+  (key: 'voltageV', title: 'sensorVoltage', unit: ' V', scale: 1),
+  (key: 'currentA', title: 'current', unit: ' A', scale: 1),
+  (key: 'powerW', title: 'power', unit: ' W', scale: 1),
+  (key: 'distanceM', title: 'distance', unit: ' m', scale: 1),
+  (key: 'percent', title: 'moisture', unit: '%', scale: 1),
+  (key: 'luminosityLux', title: 'light', unit: ' lux', scale: 1),
+];
+
+int? _channel(Json sensor) => number(sensor['channel'])?.toInt();
+
+/// The channels that carry [key] in some point, lowest first. A channel that
+/// reports an air quality index has no raw gas reading to show.
+List<int> sensorChannels(List<Json> points, String key) {
+  Set<int> carrying(String k) => {
+    for (final p in points)
+      for (final s in rows(p['sensors']))
+        if (number(s[k]) != null) ?_channel(s),
+  };
+  final found = carrying(key);
+  if (key == 'gasOhms') found.removeAll(carrying('iaq'));
+  return found.toList()..sort();
+}
+
+/// [points] as one sensor channel reported them, for [telemetrySeries]: every
+/// point keeps its time, so a reading without the channel breaks the line.
+List<Json> sensorPoints(List<Json> points, int channel) => [
+  for (final p in points)
+    {
+      for (final s in rows(p['sensors']))
+        if (_channel(s) == channel) ...s,
+      't': p['t'],
+    },
+];
+
+String channelLabel(int channel) =>
+    trKey('sensors.channel').replaceAll('{{n}}', '$channel');
+
+/// One series per channel that carries [key], named by channel.
+Map<String, List<ChartPoint>> sensorSeries(
+  List<Json> points,
+  String key,
+  int bucketMs, {
+  double scale = 1,
+  double Function(double)? convert,
+}) => {
+  for (final channel in sensorChannels(points, key))
+    channelLabel(channel): telemetrySeries(
+      sensorPoints(points, channel),
+      key,
+      bucketMs,
+      scale: scale,
+      convert: convert,
+    ),
+};
 
 /// One chart series. A bucket the server left out, or one without this field, is a
 /// null point, so the line breaks instead of bridging the gap.
@@ -263,6 +332,12 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       ),
     );
     final name = textOf(poller['name'], tr('Unknown'));
+    final sensorTemperature = sensorSeries(
+      points,
+      'temperatureC',
+      bucketMs,
+      convert: (c) => toDisplayTemp(c, tempUnit),
+    );
     return FoldSection(
       id: 'node-telemetry',
       title: trKey('nodeTelemetry.title'),
@@ -338,17 +413,19 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               scale: .001,
             ),
           }, ' V'),
-        if (has('temperatureC'))
+        if (has('temperatureC') || sensorTemperature.isNotEmpty)
           chart(
             trKey('nodeTelemetry.temperature')
                 .replaceAll('{{unit}}', tempSymbol(tempUnit)),
             {
-              trKey('nodeTelemetry.temperatureSeries'): telemetrySeries(
-                points,
-                'temperatureC',
-                bucketMs,
-                convert: (c) => toDisplayTemp(c, tempUnit),
-              ),
+              if (has('temperatureC'))
+                trKey('nodeTelemetry.temperatureSeries'): telemetrySeries(
+                  points,
+                  'temperatureC',
+                  bucketMs,
+                  convert: (c) => toDisplayTemp(c, tempUnit),
+                ),
+              ...sensorTemperature,
             },
             ' ${tempSymbol(tempUnit)}',
           ),
@@ -365,6 +442,10 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
             'RX': airtimeSeries(points, 'airtimeRxSecs', bucketMs),
             'TX': airtimeSeries(points, 'airtimeTxSecs', bucketMs),
           }, '%'),
+        for (final m in sensorMetrics)
+          if (sensorSeries(points, m.key, bucketMs, scale: m.scale)
+              case final lines when lines.isNotEmpty)
+            chart(trKey('sensors.${m.title}'), lines, m.unit),
         if (poller.isNotEmpty || polling['latestReadingAt'] != null)
           InkWell(
             key: const ValueKey('poll-line'),
