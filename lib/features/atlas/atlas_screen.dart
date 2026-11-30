@@ -542,100 +542,92 @@ class _AtlasScreenState extends State<AtlasScreen> with WidgetsBindingObserver {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1568),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (store.notice case final notice?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(switch (notice.kind) {
-                          AtlasNoticeKind.conflict => at('conflict'),
-                          AtlasNoticeKind.overflow => at(
-                            'overflow',
-                            count: notice.count,
-                          ),
-                          AtlasNoticeKind.failed => at('syncFailed'),
-                          AtlasNoticeKind.overLimit => trKey(
-                            'atlasLimits.overLimit',
-                            count: notice.limit,
-                          ).replaceAll('{{remove}}', '${notice.count}'),
-                        }, style: atlasMono(11, c.warning)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (store.notice case final notice?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(switch (notice.kind) {
+                      AtlasNoticeKind.conflict => at('conflict'),
+                      AtlasNoticeKind.overflow => at(
+                        'overflow',
+                        count: notice.count,
                       ),
-                    if (store.storageFailed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(
-                          at('storageFailed'),
-                          style: atlasMono(11, c.warning),
+                      AtlasNoticeKind.failed => at('syncFailed'),
+                      AtlasNoticeKind.overLimit => trKey(
+                        'atlasLimits.overLimit',
+                        count: notice.limit,
+                      ).replaceAll('{{remove}}', '${notice.count}'),
+                    }, style: atlasMono(11, c.warning)),
+                  ),
+                if (store.storageFailed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(
+                      at('storageFailed'),
+                      style: atlasMono(11, c.warning),
+                    ),
+                  ),
+                if (typed.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: AtlasPanel(
+                      title: Text(at('matches').toUpperCase()),
+                      child: _matches(c, hint, full),
+                    ),
+                  ),
+                if (saved.pins.isEmpty)
+                  AtlasEmpty(
+                    title: at('emptyTitle'),
+                    subtitle: at('emptyDescription', args: {'limit': limit}),
+                  )
+                else
+                  AtlasGrid(
+                    keys: [for (final pin in saved.pins) pin.key],
+                    onReorder: reorder,
+                    itemBuilder: (context, index, handle) {
+                      final pin = saved.pins[index];
+                      final counts = alertCounts(_alertTarget(pin));
+                      return AtlasCard(
+                        onAlerts: alertsOn
+                            ? (name) => _openAlerts(pin, name)
+                            : null,
+                        alertsOn: counts.on,
+                        alertsFiring: counts.firing,
+                        api: widget.api,
+                        pin: pin,
+                        range: range,
+                        active: active,
+                        now: now,
+                        view: viewOf(pin),
+                        onViewChange: (view) => setView(pin, view),
+                        onPinView: (view) => pinView(pin, view),
+                        onRemove: () => remove(pin),
+                        onResolved: (id, observerId) => replace(
+                          pin,
+                          (other) => other.isNode
+                              ? other.relinked(id, observerId)
+                              : other,
+                          relink: true,
                         ),
-                      ),
-                    if (typed.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: AtlasPanel(
-                          title: Text(at('matches').toUpperCase()),
-                          child: _matches(c, hint, full),
+                        onUpgrade: (match, observerId) =>
+                            upgrade(pin, match, observerId),
+                        onTilesChange: (tiles) =>
+                            replace(pin, (other) => other.withTiles(tiles)),
+                        onTelemetryTilesChange: (tiles) => replace(
+                          pin,
+                          (other) => other.isNode
+                              ? other.withTelemetryTiles(tiles)
+                              : other,
                         ),
-                      ),
-                    if (saved.pins.isEmpty)
-                      AtlasEmpty(
-                        title: at('emptyTitle'),
-                        subtitle: at(
-                          'emptyDescription',
-                          args: {'limit': limit},
-                        ),
-                      )
-                    else
-                      AtlasGrid(
-                        keys: [for (final pin in saved.pins) pin.key],
-                        onReorder: reorder,
-                        itemBuilder: (context, index, handle) {
-                          final pin = saved.pins[index];
-                          final counts = alertCounts(_alertTarget(pin));
-                          return AtlasCard(
-                            onAlerts: alertsOn
-                                ? (name) => _openAlerts(pin, name)
-                                : null,
-                            alertsOn: counts.on,
-                            alertsFiring: counts.firing,
-                            api: widget.api,
-                            pin: pin,
-                            range: range,
-                            active: active,
-                            now: now,
-                            view: viewOf(pin),
-                            onViewChange: (view) => setView(pin, view),
-                            onPinView: (view) => pinView(pin, view),
-                            onRemove: () => remove(pin),
-                            onResolved: (id, observerId) => replace(
-                              pin,
-                              (other) => other.isNode
-                                  ? other.relinked(id, observerId)
-                                  : other,
-                              relink: true,
-                            ),
-                            onUpgrade: (match, observerId) =>
-                                upgrade(pin, match, observerId),
-                            onTilesChange: (tiles) =>
-                                replace(pin, (other) => other.withTiles(tiles)),
-                            onTelemetryTilesChange: (tiles) => replace(
-                              pin,
-                              (other) => other.isNode
-                                  ? other.withTelemetryTiles(tiles)
-                                  : other,
-                            ),
-                            onOpen: widget.onOpen,
-                            handle: handle,
-                            editing: editing,
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ),
+                        onOpen: widget.onOpen,
+                        handle: handle,
+                        editing: editing,
+                      );
+                    },
+                  ),
+              ],
             ),
           ),
         ),

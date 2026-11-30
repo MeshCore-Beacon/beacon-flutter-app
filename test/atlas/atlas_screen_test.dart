@@ -2017,6 +2017,9 @@ void main() {
     );
     expect(AtlasGrid.columnsFor(390), 1);
     expect(AtlasGrid.columnsFor(1300), 3);
+    expect(AtlasGrid.columnsFor(820), 2);
+    expect(AtlasGrid.columnsFor(1920), 4);
+    expect(AtlasGrid.columnsFor(2560), 6);
     await close(tester);
   });
 
