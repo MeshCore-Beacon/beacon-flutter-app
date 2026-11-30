@@ -552,7 +552,12 @@ void main() {
       fake.pollingDoc = {
         ...fake.pollingDoc!,
         'foreign': [
-          {'observerId': 'obs-local', 'name': 'Shed', 'claimed': false},
+          {
+            'observerId': 'obs-local',
+            'name': 'Shed',
+            'claimed': false,
+            'local': true,
+          },
         ],
       };
       await pump(tester, pins: [nodePin()]);
@@ -566,7 +571,12 @@ void main() {
       fake.pollingDoc = {
         ...fake.pollingDoc!,
         'foreign': [
-          {'observerId': 'obs-local', 'name': 'Shed', 'claimed': false},
+          {
+            'observerId': 'obs-local',
+            'name': 'Shed',
+            'claimed': false,
+            'local': true,
+          },
           {'observerId': 'obs-lake', 'name': 'Lake', 'claimed': true},
         ],
       };

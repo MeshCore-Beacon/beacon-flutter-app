@@ -59,7 +59,7 @@ bool isForeignPoller(Json node) =>
 /// Every foreign observer of a polling answer runs in local mode; false for none.
 bool allLocalReporters(Json polling) {
   final foreign = foreignReporters(polling);
-  return foreign.isNotEmpty && foreign.every((f) => f['claimed'] == false);
+  return foreign.isNotEmpty && foreign.every((f) => f['local'] == true);
 }
 
 NodeChip _localSourceTag(String key, String which) => NodeChip(

@@ -418,18 +418,28 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               label: trKey('foreignObservers.alsoChecked'),
             ),
           ),
-        if (foreign.isNotEmpty) ..._alsoReported(foreign, colors),
+        if (foreign.isNotEmpty)
+          ..._alsoReported(foreign, colors, also: poller.isNotEmpty),
         _request(),
       ],
     );
   }
 
   /// Foreign observers that check this node; never its poller or a standby.
-  List<Widget> _alsoReported(List<Json> foreign, BeaconColors colors) => [
+  /// [also] is false when no poller of this server checks it.
+  List<Widget> _alsoReported(
+    List<Json> foreign,
+    BeaconColors colors, {
+    bool also = true,
+  }) => [
     Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Text(
-        trKey('foreignObservers.alsoReportedBy'),
+        trKey(
+          also
+              ? 'foreignObservers.alsoReportedBy'
+              : 'foreignObservers.reportedBy',
+        ),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
@@ -458,8 +468,13 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
                       style: TextStyle(fontSize: 13, color: colors.primary),
                     ),
                     if ([
+                          // Older servers send no `local`.
                           if (f['claimed'] == false)
-                            trKey('foreignObservers.readingsOnly'),
+                            trKey(
+                              f['local'] == false
+                                  ? 'foreignObservers.claimStale'
+                                  : 'foreignObservers.readingsOnly',
+                            ),
                           textOf(f['pollHost']),
                           if (f['latestReadingAt'] != null)
                             age(f['latestReadingAt']),
@@ -480,8 +495,8 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
               signedChip(colors.success),
               const SizedBox(width: 4),
             ],
-            // No claim: an observer in local mode.
-            if (f['claimed'] == false)
+            // No claim at all: an observer in local mode.
+            if (f['local'] == true)
               localChip(
                 key: ValueKey('local-tag-${f['observerId']}'),
                 explanation: trKey('localPoller.sourceExplain'),

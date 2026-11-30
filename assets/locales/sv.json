@@ -1736,6 +1736,8 @@
       "telemetryAll": "Extern källa",
       "telemetrySome": "Innehåller externa mätvärden",
       "alsoReportedBy": "Rapporteras även av",
+      "reportedBy": "Rapporteras av",
+      "claimStale": "inget aktuellt anspråk",
       "alsoChecked": "Kontrolleras även av en utomstående observatör",
       "signed": "Signerad",
       "signedExplain": "Den här observatören signerar sina pollningsmeddelanden med sin egen nyckel, och den här sajten kontrollerade signaturen. Det bekräftar att meddelandet verkligen kom från den här observatören och inte ändrades på vägen hit.",

@@ -1736,6 +1736,8 @@
       "telemetryAll": "Foreign source",
       "telemetrySome": "Includes foreign readings",
       "alsoReportedBy": "Also reported by",
+      "reportedBy": "Reported by",
+      "claimStale": "no current claim",
       "alsoChecked": "Also checked by an outside observer",
       "signed": "Signed",
       "signedExplain": "This observer signs its polling announcements with its own key, and this site checked the signature. That confirms the announcement really came from this observer and wasn't changed on the way here.",

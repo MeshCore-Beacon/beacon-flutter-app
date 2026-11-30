@@ -1787,6 +1787,8 @@
       "telemetryAll": "Source externe",
       "telemetrySome": "Inclut des relevés externes",
       "alsoReportedBy": "Aussi signalé par",
+      "reportedBy": "Signalé par",
+      "claimStale": "aucune déclaration en cours",
       "alsoChecked": "Aussi interrogé par un observateur extérieur",
       "signed": "Signé",
       "signedExplain": "Cet observateur signe ses annonces d'interrogation avec sa propre clé, et ce site a vérifié la signature. Cela confirme que l'annonce vient bien de cet observateur et n'a pas été modifiée en chemin.",

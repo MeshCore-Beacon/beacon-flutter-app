@@ -443,7 +443,7 @@ void main() {
       ]);
     });
 
-    testWidgets('they are listed under Also reported by with a Foreign tag', (
+    testWidgets('they are listed under Reported by with a Foreign tag', (
       tester,
     ) async {
       final opened = <String>[];
@@ -453,7 +453,9 @@ void main() {
         foreign: [lakeside],
         onOpen: (kind, id) => opened.add('$kind:$id'),
       );
-      expect(find.text('Also reported by'), findsOneWidget);
+      // No poller of this server checks it, so they are not "also".
+      expect(find.text('Reported by'), findsOneWidget);
+      expect(find.text('Also reported by'), findsNothing);
       expect(find.text('Lakeside'), findsOneWidget);
       expect(find.textContaining('other.example.org'), findsOneWidget);
       expect(find.text('FOREIGN'), findsOneWidget);
@@ -486,6 +488,7 @@ void main() {
               'pollHost': null,
               'signed': false,
               'claimed': false,
+              'local': true,
               'latestReadingAt': null,
             },
           ],
@@ -516,7 +519,12 @@ void main() {
           readings: true,
           foreign: [
             lakeside,
-            {...lakeside, 'observerId': 'obs-local', 'claimed': false},
+            {
+              ...lakeside,
+              'observerId': 'obs-local',
+              'claimed': false,
+              'local': true,
+            },
             // An older server sends no claimed: it stays Foreign.
             {...lakeside, 'observerId': 'obs-old'}..remove('claimed'),
           ],
@@ -543,7 +551,12 @@ void main() {
     testWidgets('the section tag says Local when every reporter is unclaimed', (
       tester,
     ) async {
-      final local = {...lakeside, 'observerId': 'obs-local', 'claimed': false};
+      final local = {
+        ...lakeside,
+        'observerId': 'obs-local',
+        'claimed': false,
+        'local': true,
+      };
       await pump(
         tester,
         readings: true,
