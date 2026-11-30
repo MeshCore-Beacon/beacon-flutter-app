@@ -903,6 +903,159 @@ void main() {
         await close(tester);
       });
 
+      Future<void> gasTile(
+        WidgetTester tester,
+        Map<String, dynamic> sensor, {
+        double width = 390,
+      }) async {
+        fake.sensors = true;
+        fake.readings = [
+          {
+            't': tick - 3600000,
+            // The neighbouring tile has a value too, so it has no caption.
+            'noiseFloorDb': -110,
+            'sensors': [
+              {'channel': 2, ...sensor},
+            ],
+          },
+        ];
+        await pump(
+          tester,
+          pins: [
+            nodePin({
+              'view': 'telemetry',
+              'telemetryTiles': ['gas', 'noise', 'uptime', 'airtime'],
+            }),
+          ],
+          size: Size(width, 844),
+        );
+      }
+
+      final tile = find.byKey(const ValueKey('telemetry-gas'));
+      final chip = find.descendant(
+        of: tile,
+        matching: find.byKey(const ValueKey('pill-iaq')),
+      );
+
+      testWidgets('an index still calibrating gets an amber chip', (
+        tester,
+      ) async {
+        await gasTile(tester, {'iaq': 50, 'iaqAccuracy': 1});
+        final colors = BeaconColors.of(tester.element(chip));
+        expect(tester.widget<AtlasPill>(chip).text, '1/3');
+        expect(tester.widget<AtlasPill>(chip).color, colors.warning);
+        expect(find.bySemanticsLabel('Calibrating (1/3)'), findsOneWidget);
+        // Tiles carry no channel caption.
+        expect(find.textContaining('Channel'), findsNothing);
+        await close(tester);
+      });
+
+      testWidgets('a calibrated index gets a green chip', (tester) async {
+        await gasTile(tester, {'iaq': 50, 'iaqAccuracy': 3});
+        final colors = BeaconColors.of(tester.element(chip));
+        expect(tester.widget<AtlasPill>(chip).text, '3/3');
+        expect(tester.widget<AtlasPill>(chip).color, colors.success);
+        await close(tester);
+      });
+
+      testWidgets('tapping the chip says what the accuracy means', (
+        tester,
+      ) async {
+        await gasTile(tester, {'iaq': 50, 'iaqAccuracy': 1});
+        final help = trKey('sensors.accuracyHelp');
+        expect(find.textContaining(help), findsNothing);
+        // The pill is small; the corner around it is the tap target.
+        final target = find.descendant(
+          of: tile,
+          matching: find.byKey(const ValueKey('atlas-tile-caption-tap')),
+        );
+        expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
+        expect(tester.getRect(target).contains(tester.getCenter(chip)), isTrue);
+        await tester.tapAt(tester.getCenter(chip));
+        await tester.pumpAndSettle();
+        // The status in words first, then what it means.
+        expect(find.text('Calibrating (1/3)\n\n$help'), findsOneWidget);
+        await close(tester);
+      });
+
+      // Lines the name takes and whether the pill sits beside it, per case.
+      for (final (code, width, lines, beside) in [
+        ('en', 320.0, 2, true),
+        ('en', 375.0, 1, true),
+        ('fr', 320.0, 3, true),
+        ('fr', 375.0, 2, true),
+        ('sv', 320.0, 1, false),
+        ('sv', 375.0, 1, true),
+      ]) {
+        testWidgets('the pill and a whole-word name share the tile at $width '
+            'in $code', (tester) async {
+          addTearDown(() => language = 'en');
+          await realFont(tester);
+          language = code;
+          await gasTile(tester, {'iaq': 50, 'iaqAccuracy': 2}, width: width);
+          expect(tester.takeException(), isNull);
+          final box = tester.getRect(tile), pill = tester.getRect(chip);
+          expect(pill.left, greaterThanOrEqualTo(box.left + 14));
+          expect(pill.right, lessThanOrEqualTo(box.right - 14));
+          expect(pill.top, greaterThanOrEqualTo(box.top + 12));
+          final nameText = find.descendant(
+            of: tile,
+            matching: find.text(trKey('sensors.airQuality').toUpperCase()),
+          );
+          final name = tester.renderObject<RenderParagraph>(nameText);
+          final label = tester.getRect(nameText);
+          final line = name.getFullHeightForCaret(
+            const TextPosition(offset: 0),
+          );
+          // Wide enough for its longest word: no break inside one.
+          expect(
+            name.size.width,
+            greaterThanOrEqualTo(name.getMinIntrinsicWidth(double.infinity)),
+          );
+          expect((label.height / line).round(), lines);
+          // Never taller than the name's line.
+          expect(pill.height, lessThanOrEqualTo(line));
+          if (beside) {
+            expect(pill.left, greaterThanOrEqualTo(label.right));
+            expect(
+              pill.center.dy,
+              moreOrLessEquals(label.top + line / 2, epsilon: 1),
+            );
+          } else {
+            expect(pill.top, greaterThanOrEqualTo(label.bottom));
+            expect(pill.right, moreOrLessEquals(box.right - 14, epsilon: 1));
+          }
+          // A one line name leaves the value where its neighbour's is.
+          Finder value(String id) => find.descendant(
+            of: find.byKey(ValueKey('telemetry-$id')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Text && w.style?.fontSize == 20,
+            ),
+          );
+          if (lines == 1 && beside) {
+            expect(
+              tester.getTopLeft(value('gas')).dy,
+              tester.getTopLeft(value('noise')).dy,
+            );
+          }
+          await close(tester);
+        });
+      }
+
+      testWidgets('an index with no accuracy has no chip', (tester) async {
+        await gasTile(tester, {'iaq': 50});
+        expect(find.text('IAQ 50'), findsOneWidget);
+        expect(chip, findsNothing);
+        await close(tester);
+      });
+
+      testWidgets('raw gas has no chip', (tester) async {
+        await gasTile(tester, {'gasOhms': 50000, 'iaqAccuracy': 3});
+        expect(find.text('50.0 kΩ'), findsOneWidget);
+        expect(chip, findsNothing);
+        await close(tester);
+      });
+
       testWidgets('a chosen tile with no data says so', (tester) async {
         await pump(
           tester,

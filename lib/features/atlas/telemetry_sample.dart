@@ -56,6 +56,7 @@ class TelemetrySample {
     required this.readings,
     required this.latestAt,
     this.gasIsIaq = false,
+    this.gasIaqAccuracy,
   });
 
   /// Per tile id: one value per reading that carried it, oldest first. Battery
@@ -85,6 +86,9 @@ class TelemetrySample {
 
   /// The gas tile's channel reports an air quality index, not a resistance.
   final bool gasIsIaq;
+
+  /// 0 to 3 beside the newest index on the gas tile's channel; 3 is calibrated.
+  final int? gasIaqAccuracy;
 
   double? latest(String tile) => values[tile]!.lastOrNull;
   bool has(String tile) => values[tile]!.isNotEmpty;
@@ -182,5 +186,6 @@ TelemetrySample summarizeTelemetry(Json? telemetry, AtlasRange range, int now) {
     readings: points.length,
     latestAt: points.isEmpty ? null : finite(points.last['t'])?.toInt(),
     gasIsIaq: gasIsIaq,
+    gasIaqAccuracy: gasIsIaq ? newestIaqAccuracy(points, gasChannel) : null,
   );
 }

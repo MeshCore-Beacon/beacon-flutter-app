@@ -1223,6 +1223,9 @@ class _AtlasCardState extends State<AtlasCard> {
         final value = latest == null ? null : format(latest);
         final dots = values.length < dotsBelow;
         final metric = tileName(tile);
+        final iaq = tile == 'gas' && value != null
+            ? sample.gasIaqAccuracy
+            : null;
         return AtlasStatTile(
           key: ValueKey('telemetry-$tile'),
           label: TilePicker(
@@ -1242,6 +1245,18 @@ class _AtlasCardState extends State<AtlasCard> {
           markPeak: peak && !dots,
           dots: dots,
           wrapSublabel: true,
+          // An index from a sensor still learning is not to be trusted yet.
+          caption: iaq == null
+              ? null
+              : AtlasPill(
+                  '$iaq/3',
+                  key: const ValueKey('pill-iaq'),
+                  color: iaqColor(iaq, c),
+                ),
+          captionName: iaqStatus(iaq),
+          captionTip: iaq == null
+              ? null
+              : '${iaqStatus(iaq)}\n\n${trKey('sensors.accuracyHelp')}',
           onGraph: openGraph(
             metric,
             series[_slotAccent[slot]],

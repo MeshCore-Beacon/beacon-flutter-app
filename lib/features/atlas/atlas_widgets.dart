@@ -1176,6 +1176,9 @@ class AtlasStatTile extends StatelessWidget {
     this.markPeak = false,
     this.presence,
     this.sublabel,
+    this.caption,
+    this.captionName,
+    this.captionTip,
     this.interpolateGaps = false,
     this.dots = false,
     this.wrapSublabel = false,
@@ -1201,6 +1204,13 @@ class AtlasStatTile extends StatelessWidget {
   final Color? valueColor;
   final List<bool>? presence;
   final String? sublabel;
+
+  /// A pill for the end of the label's row; it takes the sub-label's place
+  /// and drops under a label it does not fit beside.
+  final Widget? caption;
+
+  /// What the pill is called, and what a tap on its corner explains.
+  final String? captionName, captionTip;
 
   /// Replaces the sparkline.
   final Widget? visual;
@@ -1306,7 +1316,8 @@ class AtlasStatTile extends StatelessWidget {
               ),
             ),
           );
-    return Container(
+    final tip = caption == null ? null : captionTip;
+    final box = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: c.surface,
@@ -1316,27 +1327,30 @@ class AtlasStatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 8,
-            runSpacing: 2,
-            children: [
-              label,
-              if (sublabel != null)
-                Text(
-                  sublabel!,
-                  maxLines: wrapSublabel ? null : 1,
-                  overflow: wrapSublabel ? null : TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: _mono,
-                    fontSize: 9,
-                    height: 1.5,
-                    color: c.dim,
+          if (caption != null)
+            _LabelRow(children: [label, caption!])
+          else
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                label,
+                if (sublabel != null)
+                  Text(
+                    sublabel!,
+                    maxLines: wrapSublabel ? null : 1,
+                    overflow: wrapSublabel ? null : TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: _mono,
+                      fontSize: 9,
+                      height: 1.5,
+                      color: c.dim,
+                    ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 2),
           _value(c),
           const Spacer(),
@@ -1344,6 +1358,34 @@ class AtlasStatTile extends StatelessWidget {
           chart,
         ],
       ),
+    );
+    if (tip == null) return box;
+    // The pill is too small to tap: the tile's corner around it answers.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        box,
+        Positioned(
+          top: 0,
+          right: 0,
+          width: 48,
+          height: 48,
+          child: Tooltip(
+            message: tip,
+            triggerMode: TooltipTriggerMode.tap,
+            showDuration: const Duration(seconds: 12),
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            child: Semantics(
+              button: true,
+              label: captionName,
+              hint: tip,
+              child: const SizedBox.expand(
+                key: ValueKey('atlas-tile-caption-tap'),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1413,6 +1455,133 @@ class TilePicker extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tile sized pill: a figure in [color], no taller than the tile label's line.
+class AtlasPill extends StatelessWidget {
+  const AtlasPill(this.text, {super.key, required this.color});
+  final String text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .09),
+      border: Border.all(color: color.withValues(alpha: .3)),
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        fontFamily: _mono,
+        fontSize: 9,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        color: color,
+      ),
+    ),
+  );
+}
+
+/// A tile label with a pill at the end of its first line. The label wraps at
+/// its words to make room; when its longest word cannot sit beside the pill,
+/// the pill goes under the label, at the right.
+class _LabelRow extends MultiChildRenderObjectWidget {
+  const _LabelRow({required super.children});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderLabelRow();
+}
+
+class _LabelRowSlot extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderLabelRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _LabelRowSlot>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _LabelRowSlot> {
+  static const _gap = 5.0, _under = 2.0;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _LabelRowSlot) child.parentData = _LabelRowSlot();
+  }
+
+  RenderBox get _label => firstChild!;
+  RenderBox get _pill => lastChild!;
+
+  /// The label's width beside the pill, or null when its longest word needs
+  /// the whole row.
+  double? _beside(double width, double pill) {
+    final room = width - pill - _gap;
+    return _label.getMinIntrinsicWidth(double.infinity) <= room ? room : null;
+  }
+
+  double _height(double width) {
+    final pill = _pill.getMaxIntrinsicWidth(double.infinity);
+    final pillHeight = _pill.getMaxIntrinsicHeight(pill);
+    final beside = _beside(width, pill);
+    return beside != null
+        ? math.max(_label.getMaxIntrinsicHeight(beside), pillHeight)
+        : _label.getMaxIntrinsicHeight(width) + _under + pillHeight;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    _label.getMinIntrinsicWidth(height),
+    _pill.getMaxIntrinsicWidth(height),
+  );
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _label.getMaxIntrinsicWidth(height) +
+      _gap +
+      _pill.getMaxIntrinsicWidth(height);
+  @override
+  double computeMinIntrinsicHeight(double width) => _height(width);
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height(width);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(
+    Size(constraints.maxWidth, _height(constraints.maxWidth)),
+  );
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    _pill.layout(const BoxConstraints(), parentUsesSize: true);
+    final pill = _pill.size;
+    final beside = _beside(width, pill.width);
+    _label.layout(
+      BoxConstraints(maxWidth: beside ?? width),
+      parentUsesSize: true,
+    );
+    final line = _label.getMinIntrinsicHeight(double.infinity);
+    (_label.parentData! as _LabelRowSlot).offset = Offset.zero;
+    (_pill.parentData! as _LabelRowSlot).offset = Offset(
+      width - pill.width,
+      beside != null
+          // Centred on the label's first line.
+          ? math.max(0, (line - pill.height) / 2)
+          : _label.size.height + _under,
+    );
+    size = constraints.constrain(
+      Size(
+        width,
+        beside != null
+            ? math.max(_label.size.height, pill.height)
+            : _label.size.height + _under + pill.height,
+      ),
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// Faint beacon mark and a message, as the web's empty state.

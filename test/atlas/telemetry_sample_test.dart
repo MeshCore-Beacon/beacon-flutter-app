@@ -245,6 +245,49 @@ void main() {
       expect(sample.values['gas'], [75, 80]);
     });
 
+    test('the newest index gives the gas tile its accuracy', () {
+      final sample = read([
+        at(1, [
+          {'channel': 1, 'iaq': 80, 'iaqAccuracy': 1},
+        ]),
+        at(3, [
+          {'channel': 1, 'iaq': 75, 'iaqAccuracy': 3},
+        ]),
+        at(2, [
+          {'channel': 1, 'iaq': 78, 'iaqAccuracy': 2},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, true);
+      expect(sample.gasIaqAccuracy, 1);
+    });
+
+    test('raw gas has no accuracy', () {
+      final sample = read([
+        at(1, [
+          {'channel': 2, 'gasOhms': 50000, 'iaqAccuracy': 3},
+          {'channel': 3, 'iaq': 80, 'iaqAccuracy': 3},
+        ]),
+      ]);
+      expect(sample.gasIsIaq, false);
+      expect(sample.gasIaqAccuracy, isNull);
+      expect(read([]).gasIaqAccuracy, isNull);
+    });
+
+    test('an accuracy that is missing or makes no sense is none', () {
+      for (final odd in [null, 4, -1, 2.5, '3']) {
+        final sample = read([
+          at(2, [
+            {'channel': 1, 'iaq': 75, 'iaqAccuracy': 3},
+          ]),
+          at(1, [
+            {'channel': 1, 'iaq': 80, 'iaqAccuracy': ?odd},
+          ]),
+        ]);
+        expect(sample.gasIsIaq, true, reason: '$odd');
+        expect(sample.gasIaqAccuracy, isNull, reason: '$odd');
+      }
+    });
+
     test('odd sensor shapes are skipped', () {
       final sample = read([
         {'t': hour(2), 'sensors': 'none'},

@@ -1784,7 +1784,10 @@
       "sensorVoltage": "Sensor voltage",
       "distance": "Distance",
       "moisture": "Moisture",
-      "light": "Light"
+      "light": "Light",
+      "calibrating": "Calibrating ({{n}}/3)",
+      "calibrated": "Calibrated (3/3)",
+      "accuracyHelp": "The sensor calibrates itself over hours to days and reports how far it has got, from 0 to 3. Below 3 the air quality index is an estimate and can still change a lot."
     }
   }
 }
