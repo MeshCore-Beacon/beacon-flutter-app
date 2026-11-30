@@ -793,9 +793,14 @@ void main() {
       );
       expect(find.text('LOCAL'), findsOneWidget);
       expect(find.text('FOREIGN'), findsNothing);
+      // The count leads the section, with the Local tag on the same row.
+      final count = find.byKey(const ValueKey('poller-local-readings'));
+      expect(tester.widget<Text>(count).data, '48');
+      expect(find.text('readings'), findsOneWidget);
       expect(
-        find.text('Readings in 24 h 48', findRichText: true),
-        findsOneWidget,
+        (tester.getCenter(find.text('LOCAL')).dy - tester.getCenter(count).dy)
+            .abs(),
+        lessThan(8),
       );
       expect(find.text('This radio has no polling claim.'), findsNothing);
       // The note sits above the list.

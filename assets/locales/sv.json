@@ -1759,6 +1759,7 @@
       "label": "Lokal pollare",
       "tag": "Lokal",
       "explain": "Körs i lokalt läge: den avläser repeatrar som ägaren har ställt in för hand och följer ingen server.",
+      "readingsUnit": "mätvärden",
       "note": "Lokalt läge. Den här observatören skickar inget anspråk, så platser och inloggningsstatus är inte kända.",
       "sourceExplain": "Avläses av en observatör i lokalt läge, inställd av ägaren. Den här servern hanterar den inte.",
       "footer": "Lokalt läge",

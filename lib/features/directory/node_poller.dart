@@ -184,17 +184,49 @@ class NodePollerSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        section(trKey('nodePoller.tab'), [
-          Align(alignment: Alignment.centerRight, child: localChip()),
-          const SizedBox(height: 4),
+        section(trKey('nodePoller.readings24h'), [
+          // Same row as a claim's slot count: number, unit, tag at the right.
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      formatCount(readings.toDouble()),
+                      key: const ValueKey('poller-local-readings'),
+                      style: TextStyle(
+                        fontFamily: _mono,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: colors.bright,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        trKey('localPoller.readingsUnit'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: _mono,
+                          fontSize: 12,
+                          color: colors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              localChip(),
+            ],
+          ),
+          const SizedBox(height: 6),
           KeyedSubtree(
             key: const ValueKey('poller-local-note'),
             child: _note(trKey('localPoller.note'), colors),
-          ),
-          _line(
-            trKey('nodePoller.readings24h'),
-            formatCount(readings.toDouble()),
-            colors,
           ),
         ]),
         section(trKey('nodePoller.targets'), [

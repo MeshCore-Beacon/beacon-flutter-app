@@ -1759,6 +1759,7 @@
       "label": "Local poller",
       "tag": "Local",
       "explain": "Runs in local mode: it polls repeaters its owner set up by hand and follows no server.",
+      "readingsUnit": "readings",
       "note": "Local mode. This observer reports no claim, so slots and login state are not known.",
       "sourceExplain": "Polled by an observer in local mode, set up by its owner. This server does not manage it.",
       "footer": "Local mode",
