@@ -1,5 +1,5 @@
-New in 2.3.1
-- Signed readings: the Poller view shows a Signed chip and the reply RSSI of each repeater's newest reading.
-- Foreign pollers: pollers that follow another Beacon server are tagged, and repeaters list them under "Also reported by".
-- Poller view follows each radio's own slot limit and shows its poll interval.
-- Source brokers: packet detail shows the brokers a packet came through, on servers that provide it.
+New in 2.3.4
+- Sensors: repeaters with extra sensors show humidity, pressure, air quality, voltage, current and power, as charts on the node and as new Atlas tiles.
+- Alerts work on any repeater that sends telemetry, plus a new Telemetry stopped alert. Gone quiet offers 3 and 6 hours on every radio.
+- Atlas fills wide screens, and each Telemetry card says when its last reading was.
+- Local pollers are tagged.
