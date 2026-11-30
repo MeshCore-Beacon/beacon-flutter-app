@@ -62,33 +62,46 @@ bool allLocalReporters(Json polling) {
   return foreign.isNotEmpty && foreign.every((f) => f['local'] == true);
 }
 
-NodeChip _localSourceTag(String key, String which) => NodeChip(
+NodeChip _localSourceTag(String key, String which, bool bare) => NodeChip(
   key: ValueKey(key),
   color: foreignColor,
   outline: true,
-  label: trKey('localPoller.$which'),
-  explanation: trKey('localPoller.sourceExplain'),
+  label: trKey('localPoller.$which').toUpperCase(),
+  explanation: bare ? null : telemetrySourceExplanation(true),
 );
 
+/// What a source tag means; a row that shows the tag bare says it in its own tip.
+String telemetrySourceExplanation(bool local) =>
+    trKey(local ? 'localPoller.sourceExplain' : 'foreignObservers.explain');
+
 /// The telemetry section's tag for [foreign], or null for none; [local] words
-/// it for readings that all come from local mode observers.
-NodeChip? telemetryForeignTag(String foreign, {bool local = false}) =>
-    switch (foreign) {
-      'all' when local => _localSourceTag('telemetry-local-all', 'sourceAll'),
-      'some' when local => _localSourceTag(
-        'telemetry-local-some',
-        'sourceSome',
-      ),
-      'all' => foreignChip(
-        key: const ValueKey('telemetry-foreign-all'),
-        label: trKey('foreignObservers.telemetryAll'),
-      ),
-      'some' => foreignChip(
-        key: const ValueKey('telemetry-foreign-some'),
-        label: trKey('foreignObservers.telemetrySome'),
-      ),
-      _ => null,
-    };
+/// it for readings that all come from local mode observers. [bare] drops the
+/// tap explanation, for a row whose own tip carries it.
+NodeChip? telemetryForeignTag(
+  String foreign, {
+  bool local = false,
+  bool bare = false,
+}) {
+  if (foreign != 'all' && foreign != 'some') return null;
+  if (local) {
+    return _localSourceTag(
+      'telemetry-local-$foreign',
+      foreign == 'all' ? 'sourceAll' : 'sourceSome',
+      bare,
+    );
+  }
+  return NodeChip(
+    key: ValueKey('telemetry-foreign-$foreign'),
+    color: foreignColor,
+    outline: true,
+    label: trKey(
+      foreign == 'all'
+          ? 'foreignObservers.telemetryAll'
+          : 'foreignObservers.telemetrySome',
+    ).toUpperCase(),
+    explanation: bare ? null : telemetrySourceExplanation(false),
+  );
+}
 
 /// A claim whose signature checked out. It says who sent it, not that it is trusted.
 NodeChip signedChip(Color green) => NodeChip(

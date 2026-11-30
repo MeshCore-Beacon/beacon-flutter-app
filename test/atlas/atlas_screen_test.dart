@@ -320,7 +320,10 @@ Future<void> search(WidgetTester tester, String text) async {
 /// Whether the footer dot beside [text] is lit; fails when there is no dot.
 bool footerFresh(WidgetTester tester, String text) {
   final row = find
-      .ancestor(of: find.text(text), matching: find.byType(Row))
+      .ancestor(
+        of: find.text(text),
+        matching: find.byType(CustomMultiChildLayout),
+      )
       .first;
   final dot = find.descendant(
     of: row,
@@ -541,9 +544,10 @@ void main() {
       // Readings exist but no counter pair: the counter tile says so.
       expect(find.text('No readings in this window'), findsNWidgets(2));
       expect(find.text('Needs two status readings'), findsOneWidget);
-      expect(find.text('Polled · 12m ago'), findsOneWidget);
+      expect(find.text('Polled'), findsOneWidget);
+      expect(find.text('12m ago'), findsOneWidget);
       expect(find.text('by Roof'), findsOneWidget);
-      expect(footerFresh(tester, 'Polled · 12m ago'), isTrue);
+      expect(footerFresh(tester, 'Polled'), isTrue);
       await close(tester);
     });
 
@@ -565,8 +569,8 @@ void main() {
       await pump(tester, pins: [nodePin()]);
       await tester.tap(tab('telemetry'));
       await tester.pumpAndSettle();
-      expect(find.text('Includes local readings'), findsOneWidget);
-      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('INCLUDES LOCAL READINGS'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
       await close(tester);
 
       fake.telemetryForeign = 'all';
@@ -585,8 +589,8 @@ void main() {
       await pump(tester, pins: [nodePin()]);
       await tester.tap(tab('telemetry'));
       await tester.pumpAndSettle();
-      expect(find.text('Foreign source'), findsOneWidget);
-      expect(find.text('Local source'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsOneWidget);
+      expect(find.text('LOCAL SOURCE'), findsNothing);
       await close(tester);
     });
 
@@ -597,15 +601,15 @@ void main() {
       await pump(tester, pins: [nodePin()]);
       await tester.tap(tab('telemetry'));
       await tester.pumpAndSettle();
-      expect(find.text('Includes foreign readings'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsOneWidget);
       await close(tester);
 
       fake.telemetryForeign = null;
       await pump(tester, pins: [nodePin()]);
       await tester.tap(tab('telemetry'));
       await tester.pumpAndSettle();
-      expect(find.text('Includes foreign readings'), findsNothing);
-      expect(find.text('Foreign source'), findsNothing);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
       await close(tester);
     });
 
@@ -622,9 +626,10 @@ void main() {
           await pump(tester, pins: [nodePin()], size: Size(width, 844));
           await tester.tap(tab('telemetry'));
           await tester.pumpAndSettle();
-          final left = find.text('Polled · 49m ago');
+          final left = find.text('49m ago');
           final right = find.text('by MrAlders0n_G3_R1');
           expect(left, findsOneWidget);
+          expect(find.text('Polled'), findsOneWidget);
           expect(right, findsOneWidget);
           expect(
             tester.renderObject<RenderParagraph>(left).didExceedMaxLines,
@@ -640,20 +645,336 @@ void main() {
       );
     }
 
-    testWidgets('says when nobody is polling', (tester) async {
-      fake.pollingDoc = {
+    group('the footer', () {
+      const noPoller = {
         'polled': true,
-        'latestReadingAt': tick - 3 * 86400000,
         'poller': null,
         'standbys': <dynamic>[],
       };
-      await pump(tester, pins: [nodePin()]);
-      await tester.tap(tab('telemetry'));
-      await tester.pumpAndSettle();
-      expect(find.text('Not polled'), findsOneWidget);
-      expect(find.textContaining('by '), findsNothing);
-      expect(footerFresh(tester, 'Not polled'), isFalse);
-      await close(tester);
+      final localOnly = [
+        {
+          'observerId': 'obs-local',
+          'name': 'Shed',
+          'claimed': false,
+          'local': true,
+        },
+      ];
+      Finder footerOf(Finder child) => find
+          .ancestor(of: child, matching: find.byType(CustomMultiChildLayout))
+          .first;
+      Finder inFooter(Finder footer, Finder what) =>
+          find.descendant(of: footer, matching: what);
+      // Every text the row shows, in the order it is read.
+      List<String> rowTexts(WidgetTester tester, Finder footer) {
+        final texts = [
+          for (final e in inFooter(footer, find.byType(Text)).evaluate())
+            if ((e.widget as Text).data case final String data
+                when data.isNotEmpty &&
+                    data != 'i' &&
+                    tester.getSize(find.byWidget(e.widget)).width > 0)
+              (tester.getTopLeft(find.byWidget(e.widget)).dx, data),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
+        return [for (final (_, text) in texts) text];
+      }
+
+      String tipOf(WidgetTester tester, Finder footer) {
+        final tips = inFooter(footer, find.byType(AtlasInfoTip));
+        // One info marker for the row, and the tag does not open a note of its own.
+        expect(tips, findsOneWidget);
+        expect(
+          tester
+              .widgetList<Tooltip>(inFooter(footer, find.byType(Tooltip)))
+              .where((t) => t.triggerMode == TooltipTriggerMode.tap),
+          hasLength(1),
+        );
+        return tester.widget<AtlasInfoTip>(tips).lines.join('\n');
+      }
+
+      final dot = find.byKey(const ValueKey('atlas-footer-dot'));
+      Future<Finder> open(WidgetTester tester, {Size? size}) async {
+        // The test font is too wide for the row to show everything.
+        await realFont(tester);
+        await pump(
+          tester,
+          pins: [nodePin()],
+          size: size ?? const Size(390, 844),
+        );
+        await tester.tap(tab('telemetry'));
+        await tester.pumpAndSettle();
+        return footerOf(find.byType(AtlasInfoTip));
+      }
+
+      testWidgets('a poller: lit dot, Polled and the age, the tag, by whom', (
+        tester,
+      ) async {
+        fake.telemetryForeign = 'all';
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), [
+          'Polled',
+          ' · ',
+          '12m ago',
+          'FOREIGN SOURCE',
+          'by Roof',
+        ]);
+        expect(footerFresh(tester, 'Polled'), isTrue);
+        final tip = tipOf(tester, footer);
+        expect(tip, contains('Polled by Roof'));
+        expect(tip, contains("observer this site doesn't manage"));
+        await close(tester);
+      });
+
+      testWidgets('a poller with no reading yet has no age', (tester) async {
+        fake.readings = [];
+        fake.pollingDoc = {
+          'polled': true,
+          'poller': {'observerId': observerId, 'name': 'Roof'},
+          'standbys': <dynamic>[],
+        };
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), ['Polled', 'by Roof']);
+        await close(tester);
+      });
+
+      testWidgets('no poller, outside readings: no dot, the last reading and '
+          'the tag in place of Not polled', (tester) async {
+        fake.telemetryForeign = 'all';
+        fake.pollingDoc = {...noPoller, 'latestReadingAt': tick - 720000};
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), [
+          'Last reading',
+          ' · ',
+          '12m ago',
+          'FOREIGN SOURCE',
+        ]);
+        expect(dot, findsNothing);
+        // Under the tiles, not above them.
+        expect(
+          tester.getTopLeft(find.text('FOREIGN SOURCE')).dy,
+          greaterThan(tester.getBottomLeft(find.byType(AtlasStatTile).last).dy),
+        );
+        final tip = tipOf(tester, footer);
+        expect(tip, contains("observer this site doesn't manage"));
+        expect(tip, isNot(contains('Not being polled')));
+        expect(tip, contains('Last reading'));
+        await close(tester);
+      });
+
+      testWidgets('no poller, local mode readings: the local tag and note', (
+        tester,
+      ) async {
+        fake.telemetryForeign = 'some';
+        fake.pollingDoc = {
+          ...noPoller,
+          'latestReadingAt': tick - 720000,
+          'foreign': localOnly,
+        };
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), [
+          'Last reading',
+          ' · ',
+          '12m ago',
+          'INCLUDES LOCAL READINGS',
+        ]);
+        expect(dot, findsNothing);
+        final tip = tipOf(tester, footer);
+        expect(tip, contains('observer in local mode'));
+        expect(tip, isNot(contains('Not being polled')));
+        await close(tester);
+      });
+
+      testWidgets('no poller, our own readings: dim dot, the last reading, '
+          'Not polled on the right', (tester) async {
+        fake.pollingDoc = {...noPoller, 'latestReadingAt': tick - 3 * 86400000};
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), [
+          'Last reading',
+          ' · ',
+          '3d ago',
+          'Not polled',
+        ]);
+        expect(footerFresh(tester, 'Last reading'), isFalse);
+        final row = tester.getRect(footer);
+        final info = tester.getRect(
+          inFooter(footer, find.byType(AtlasInfoTip)),
+        );
+        expect(
+          tester.getRect(find.text('Not polled')).right,
+          moreOrLessEquals(info.left, epsilon: 1),
+        );
+        expect(info.right, moreOrLessEquals(row.right, epsilon: 1));
+        final tip = tipOf(tester, footer);
+        expect(tip, contains('Not being polled right now'));
+        expect(tip, isNot(contains("observer this site doesn't manage")));
+        await close(tester);
+      });
+
+      testWidgets('the age comes from the newest point when the polling '
+          'answer has none', (tester) async {
+        fake.pollingDoc = noPoller;
+        final footer = await open(tester);
+        final texts = rowTexts(tester, footer);
+        expect(texts.first, 'Last reading');
+        expect(texts[1], ' · ');
+        expect(texts.last, 'Not polled');
+        await close(tester);
+      });
+
+      testWidgets('no poller and no reading ever: dim dot and Not polled', (
+        tester,
+      ) async {
+        fake.readings = [];
+        fake.pollingDoc = noPoller;
+        final footer = await open(tester);
+        expect(rowTexts(tester, footer), ['Not polled']);
+        expect(footerFresh(tester, 'Not polled'), isFalse);
+        await close(tester);
+      });
+
+      testWidgets('polling answer missing: no dot, the last reading, the tag '
+          'if any', (tester) async {
+        fake.telemetryForeign = 'all';
+        fake.pollingDoc = null;
+        var footer = await open(tester);
+        var texts = rowTexts(tester, footer);
+        expect(texts.first, 'Last reading');
+        expect(texts[1], ' · ');
+        expect(texts.last, 'FOREIGN SOURCE');
+        expect(texts, hasLength(4));
+        expect(dot, findsNothing);
+        await close(tester);
+
+        fake.telemetryForeign = null;
+        footer = await open(tester);
+        texts = rowTexts(tester, footer);
+        expect(texts, hasLength(3));
+        expect(texts.first, 'Last reading');
+        expect(dot, findsNothing);
+        await close(tester);
+      });
+
+      // Whole: every glyph on its one line, none cut.
+      void whole(WidgetTester tester, Finder text) {
+        final box = tester.renderObject<RenderParagraph>(text);
+        expect(box.didExceedMaxLines, isFalse);
+        expect(
+          box.size.width,
+          greaterThanOrEqualTo(box.getMaxIntrinsicWidth(double.infinity) - .5),
+        );
+      }
+
+      for (final code in ['en', 'fr', 'sv']) {
+        for (final width in [320.0, 375.0]) {
+          for (final (name, foreign, local, polled) in [
+            ('all', 'all', false, false),
+            ('some', 'some', false, false),
+            ('local all', 'all', true, false),
+            ('local some', 'some', true, false),
+            ('polled some', 'some', false, true),
+            ('polled local some', 'some', true, true),
+            ('polled', null, false, true),
+            ('not polled', null, false, false),
+          ]) {
+            testWidgets('$name fits one line at $width in $code', (
+              tester,
+            ) async {
+              addTearDown(() => language = 'en');
+              language = code;
+              fake.telemetryForeign = foreign;
+              fake.pollingDoc = {
+                'polled': true,
+                'latestReadingAt': tick - 49 * 60000,
+                'poller': polled
+                    ? {'observerId': observerId, 'name': 'MrAlders0n_G3_R1'}
+                    : null,
+                'standbys': <dynamic>[],
+                if (local) 'foreign': localOnly,
+              };
+              final footer = await open(tester, size: Size(width, 844));
+              expect(tester.takeException(), isNull);
+              final row = tester.getRect(footer);
+              final info = tester.getRect(
+                inFooter(footer, find.byType(AtlasInfoTip)),
+              );
+              final age = inFooter(footer, find.textContaining('49'));
+              final ageBox = tester.renderObject<RenderParagraph>(age);
+              // Whole or absent, never ellipsized.
+              final ageGone = ageBox.size.width == 0;
+              if (!ageGone) whole(tester, age);
+              var edge = tester.getRect(age).right;
+              final label = inFooter(
+                footer,
+                find.text(
+                  trKey(
+                    polled
+                        ? 'atlasFooter.polled'
+                        : 'atlasTelemetry.lastReading',
+                  ),
+                ),
+              );
+              final labelBox = tester.renderObject<RenderParagraph>(label);
+              final labelCut =
+                  labelBox.size.width <
+                  labelBox.getMaxIntrinsicWidth(double.infinity) - .5;
+              // The age gives way last: only once its label is gone, and its dot with it.
+              if (ageGone) {
+                expect(labelBox.size.width, 0);
+                expect(
+                  tester.getSize(inFooter(footer, find.text(' · '))).width,
+                  0,
+                );
+              }
+              if (foreign != null) {
+                final chip = inFooter(
+                  footer,
+                  find.byKey(
+                    ValueKey(
+                      local
+                          ? 'telemetry-local-$foreign'
+                          : 'telemetry-foreign-$foreign',
+                    ),
+                  ),
+                );
+                final box = tester.getRect(chip);
+                // The tag is whole: after the age, clear of the info marker.
+                expect(box.left, greaterThanOrEqualTo(edge));
+                expect(box.right, lessThanOrEqualTo(info.left + .5));
+                expect(box.top, greaterThanOrEqualTo(row.top));
+                expect(box.bottom, lessThanOrEqualTo(row.bottom));
+                whole(
+                  tester,
+                  find.descendant(of: chip, matching: find.byType(Text)),
+                );
+                edge = box.right;
+              } else {
+                // Nothing squeezes the row here, so the age is whole.
+                expect(ageGone, isFalse);
+              }
+              final right = polled
+                  ? trKey('atlasFooter.byPoller')
+                        .replaceAll('{{name}}', 'MrAlders0n_G3_R1')
+                  : foreign == null
+                  ? trKey('atlasFooter.notPolled')
+                  : null;
+              if (right != null) {
+                final text = inFooter(footer, find.text(right));
+                final box = tester.getRect(text);
+                final cut = tester
+                    .renderObject<RenderParagraph>(text)
+                    .didExceedMaxLines;
+                // The right side starts after everything else or is not there at all.
+                if (box.width > 0) {
+                  expect(box.left, greaterThanOrEqualTo(edge));
+                }
+                // A poller's name gives way before the label; Not polled is kept whole.
+                if (polled && labelCut) expect(box.width, 0);
+                if (!polled) expect(cut, isFalse);
+                if (!polled) expect(box.width, greaterThan(0));
+              }
+              await close(tester);
+            });
+          }
+        }
+      }
     });
 
     testWidgets('a pinned card opens on it and follows the range', (
@@ -792,6 +1113,17 @@ void main() {
         await close(tester);
       });
 
+      testWidgets('are offered by their data alone, flag or not', (
+        tester,
+      ) async {
+        withSensors();
+        await openPicker(tester);
+        for (final name in names) {
+          expect(find.text(name), findsOneWidget, reason: name);
+        }
+        await close(tester);
+      });
+
       testWidgets('are not offered without readings for them', (tester) async {
         fake.sensors = true;
         await openPicker(tester);
@@ -818,15 +1150,6 @@ void main() {
         await close(tester);
       });
 
-      testWidgets('are not offered on a server without them', (tester) async {
-        withSensors();
-        await openPicker(tester);
-        for (final name in names) {
-          expect(find.text(name), findsNothing, reason: name);
-        }
-        await close(tester);
-      });
-
       testWidgets('picking one stores it and shows its value', (tester) async {
         fake.sensors = true;
         withSensors();
@@ -847,14 +1170,14 @@ void main() {
           'airtime',
         ]);
         expect(find.text('HUMIDITY'), findsOneWidget);
-        expect(find.text('45.5 %'), findsOneWidget);
+        expect(find.text('45.5%'), findsOneWidget);
         await close(tester);
       });
 
       for (final (tiles, shown) in [
         (
           ['humidity', 'pressure', 'gas', 'power'],
-          ['45.5 %', '1013.2 hPa', 'IAQ 50', '1.061 W'],
+          ['45.5%', '1013.2 hPa', 'IAQ 50', '1.061 W'],
         ),
         (
           ['current', 'sensorVoltage', 'battery', 'noise'],
@@ -2233,7 +2556,7 @@ void main() {
           of: find
               .ancestor(
                 of: find.text('Polling 2 repeaters'),
-                matching: find.byType(Row),
+                matching: find.byType(CustomMultiChildLayout),
               )
               .first,
           matching: find.byKey(const ValueKey('atlas-footer-dot')),

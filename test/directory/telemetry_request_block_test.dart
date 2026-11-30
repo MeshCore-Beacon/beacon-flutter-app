@@ -563,9 +563,9 @@ void main() {
         telemetryForeign: 'all',
         foreign: [local],
       );
-      expect(find.text('Local source'), findsOneWidget);
-      expect(find.text('Foreign source'), findsNothing);
-      await tester.tap(find.text('Local source'));
+      expect(find.text('LOCAL SOURCE'), findsOneWidget);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
+      await tester.tap(find.text('LOCAL SOURCE'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(
         find.text(
@@ -582,8 +582,8 @@ void main() {
         telemetryForeign: 'some',
         foreign: [local],
       );
-      expect(find.text('Includes local readings'), findsOneWidget);
-      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('INCLUDES LOCAL READINGS'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
 
       // One claimed reporter keeps the foreign wording.
       await pump(
@@ -592,8 +592,8 @@ void main() {
         telemetryForeign: 'all',
         foreign: [local, lakeside],
       );
-      expect(find.text('Foreign source'), findsOneWidget);
-      expect(find.text('Local source'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsOneWidget);
+      expect(find.text('LOCAL SOURCE'), findsNothing);
 
       // An older server sends no claimed: foreign.
       await pump(
@@ -604,8 +604,8 @@ void main() {
           {...lakeside}..remove('claimed'),
         ],
       );
-      expect(find.text('Includes foreign readings'), findsOneWidget);
-      expect(find.text('Includes local readings'), findsNothing);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsOneWidget);
+      expect(find.text('INCLUDES LOCAL READINGS'), findsNothing);
     });
 
     testWidgets('a poller and a foreign observer say it is checked twice', (
@@ -624,12 +624,12 @@ void main() {
       tester,
     ) async {
       await pump(tester, readings: true, telemetryForeign: 'all');
-      expect(find.text('Foreign source'), findsOneWidget);
+      expect(find.text('FOREIGN SOURCE'), findsOneWidget);
       await pump(tester, readings: true, telemetryForeign: 'some');
-      expect(find.text('Includes foreign readings'), findsOneWidget);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsOneWidget);
       await pump(tester, readings: true, telemetryForeign: 'none');
-      expect(find.text('Foreign source'), findsNothing);
-      expect(find.text('Includes foreign readings'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
+      expect(find.text('INCLUDES FOREIGN READINGS'), findsNothing);
     });
 
     testWidgets('a 2.3.0 server without the fields shows nothing new', (
@@ -642,7 +642,7 @@ void main() {
       );
       expect(find.text('Also reported by'), findsNothing);
       expect(find.text('FOREIGN'), findsNothing);
-      expect(find.text('Foreign source'), findsNothing);
+      expect(find.text('FOREIGN SOURCE'), findsNothing);
       expect(find.byKey(const ValueKey('also-checked')), findsNothing);
     });
   });

@@ -265,19 +265,29 @@ void main() {
       ]);
     });
 
-    test('gas is kilohms, and a channel with an index has no gas line', () {
+    test('gas is kilohms, a line for every channel that sent a resistance', () {
       final points = [
         sensed(0, [
           {'channel': 2, 'gasOhms': 50000},
           {'channel': 3, 'gasOhms': 61000, 'iaq': 50, 'iaqAccuracy': 3},
         ]),
       ];
-      expect(sensorChannels(points, 'gasOhms'), [2]);
+      expect(sensorChannels(points, 'gasOhms'), [2, 3]);
       expect(sensorChannels(points, 'iaq'), [3]);
       final gas = sensorMetrics.firstWhere((m) => m.key == 'gasOhms');
       final series = sensorSeries(points, gas.key, hour, scale: gas.scale);
-      expect(series.keys, ['Channel 2']);
+      expect(series.keys, ['Channel 2', 'Channel 3']);
       expect(series['Channel 2']!.single.y, closeTo(50, 1e-9));
+      expect(series['Channel 3']!.single.y, closeTo(61, 1e-9));
+    });
+
+    test('an accuracy written as a whole decimal still counts', () {
+      final points = [
+        sensed(0, [
+          {'channel': 2, 'iaq': 50, 'iaqAccuracy': 2.0},
+        ]),
+      ];
+      expect(newestIaqAccuracy(points, 2), 2);
     });
 
     test('a sensor without a channel is skipped', () {

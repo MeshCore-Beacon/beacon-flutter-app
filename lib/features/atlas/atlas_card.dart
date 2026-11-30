@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -174,7 +175,7 @@ class _AtlasCardState extends State<AtlasCard> {
   final _body = GlobalKey();
   double? _held;
   String _tempUnit = 'c';
-  bool _atlasTelemetry = false, _sensors = false;
+  bool _atlasTelemetry = false;
 
   AtlasPin get pin => widget.pin;
   Json? get node => _queries['node']?.data as Json?;
@@ -195,7 +196,6 @@ class _AtlasCardState extends State<AtlasCard> {
       setState(() {
         _tempUnit = f.temperatureUnit;
         _atlasTelemetry = f.atlasTelemetry;
-        _sensors = f.sensors;
       });
     });
     _sync();
@@ -1151,7 +1151,7 @@ class _AtlasCardState extends State<AtlasCard> {
           // Not every repeater has these, so they are offered only with data.
           if (!tiles.contains(tile) &&
               (tile != 'temperature' || sample.has(tile)) &&
-              (!sensorTileIds.contains(tile) || (_sensors && sample.has(tile))))
+              (!sensorTileIds.contains(tile) || sample.has(tile)))
             tile: tileName(tile),
       };
       String rate(double v) =>
@@ -1203,7 +1203,7 @@ class _AtlasCardState extends State<AtlasCard> {
               sub = '${sample.rssi!.round()} dBm';
             }
           case 'humidity':
-            format = (v) => '${v.toStringAsFixed(1)} %';
+            format = (v) => '${v.toStringAsFixed(1)}%';
           case 'pressure':
             format = (v) => '${v.toStringAsFixed(1)} hPa';
           case 'gas':
@@ -1289,46 +1289,50 @@ class _AtlasCardState extends State<AtlasCard> {
                       .replaceAll('{{name}}', pollerName))
           : trKey('atlasTelemetry.notPolled');
       final polledNow = polling['poller'] is Map;
-      final String? lead = polling.isEmpty
-          ? (latestAt == null
-                ? null
-                : '${trKey('atlasTelemetry.lastReading')} · ${ago(latestAt, widget.now)}')
-          : polledNow
-          ? [
-              trKey('atlasFooter.polled'),
-              if (latestAt != null) ago(latestAt, widget.now),
-            ].join(' · ')
-          : trKey('atlasFooter.notPolled');
+      // The footer always says when the last reading was. Readings from an
+      // observer this server does not manage are tagged there; with nobody here
+      // polling, the tag stands in for "Not polled".
+      final foreign = telemetryForeign(object(feed?.data));
+      final outside = foreign != 'none';
+      final localSource = allLocalReporters(polling);
+      final plain = polling.isNotEmpty && !outside;
+      final String? lead = polledNow
+          ? trKey('atlasFooter.polled')
+          : latestAt != null
+          ? trKey('atlasTelemetry.lastReading')
+          : plain
+          ? trKey('atlasFooter.notPolled')
+          : null;
       body.add(
         Column(
           key: _body,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (telemetryForeignTag(
-                  telemetryForeign(object(feed?.data)),
-                  local: allLocalReporters(polling),
-                )
-                case final NodeChip tag) ...[
-              Align(alignment: Alignment.centerLeft, child: tag),
-              const SizedBox(height: 10),
-            ],
             _TileGrid([
               for (var slot = 0; slot < _telemetryTileCount; slot++)
                 telemetryTile(tiles[slot], slot),
             ]),
             const SizedBox(height: 12),
             _Footer(
-              dot: polling.isEmpty ? null : _dot(c, polledNow),
+              dot: polledNow || plain ? _dot(c, polledNow) : null,
               left: lead,
-              right: polledNow && pollerName.isNotEmpty
-                  ? trKey('atlasFooter.byPoller')
-                        .replaceAll('{{name}}', pollerName)
+              age: latestAt == null ? null : ago(latestAt, widget.now),
+              tag: telemetryForeignTag(foreign, local: localSource, bare: true),
+              right: polledNow
+                  ? (pollerName.isEmpty
+                        ? ''
+                        : trKey('atlasFooter.byPoller')
+                              .replaceAll('{{name}}', pollerName))
+                  : plain && latestAt != null
+                  ? trKey('atlasFooter.notPolled')
                   : '',
+              keepRight: !polledNow,
               loading: feed?.loading ?? false,
               failed: feed?.error != null && !isNotFound(feed?.error),
               tip: [
-                ?pollLine,
+                if (polledNow || !outside) ?pollLine,
+                if (outside) telemetrySourceExplanation(localSource),
                 if (latestAt != null)
                   '${trKey('atlasTelemetry.lastReading')} ${formatAbsolute(latestAt)}',
                 trKey('atlasTelemetry.help'),
@@ -1614,13 +1618,17 @@ class _TileGrid extends StatelessWidget {
   );
 }
 
-/// One line that never wraps: the right side gives way first, then the left, a
-/// failure never does, and the tip carries every fact in full.
+/// One line that never wraps. The right side gives way first, then the left's
+/// label, then its age, which drops out whole; a tag or failure never does, and
+/// the tip carries every fact in full.
 class _Footer extends StatelessWidget {
   const _Footer({
     this.left,
     this.dot,
+    this.age,
+    this.tag,
     required this.right,
+    this.keepRight = false,
     required this.loading,
     required this.failed,
     this.refreshFailed = false,
@@ -1628,7 +1636,16 @@ class _Footer extends StatelessWidget {
   });
   final String? left;
   final Color? dot;
+
+  /// How long ago the left side's fact was; kept whole while the left gives way.
+  final String? age;
+
+  /// Follows the left side and is never cut short: the left gives way to it.
+  final Widget? tag;
   final String right;
+
+  /// The right side is a state, not a detail: the label gives way to it.
+  final bool keepRight;
   final bool loading, failed;
 
   /// A later read failed and the data shown is the earlier answer.
@@ -1656,31 +1673,59 @@ class _Footer extends StatelessWidget {
         : loading
         ? tr('Loading…')
         : null;
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    // What a text needs to show whole, so the layout can share out the row.
+    double wide(String? value) {
+      if (value == null || value.isEmpty) return 0;
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: base),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width.ceilToDouble();
+      painter.dispose();
+      return width;
+    }
+
+    final aged = left != null && age != null;
     return CustomMultiChildLayout(
-      delegate: _FooterLayout(height),
+      delegate: _FooterLayout(
+        height,
+        label: wide(left),
+        sep: aged ? wide(_sep) : 0,
+        age: aged ? wide(age) : 0,
+        right: wide(right),
+        keepRight: keepRight,
+      ),
       children: [
+        if (left != null && dot != null)
+          LayoutId(
+            id: 'dot',
+            child: Container(
+              key: const ValueKey('atlas-footer-dot'),
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+          ),
         if (left != null)
           LayoutId(
             id: 'left',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (dot != null) ...[
-                  Container(
-                    key: const ValueKey('atlas-footer-dot'),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: dot,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(child: text(left!)),
-              ],
-            ),
+            child: ClipRect(child: text(left!)),
           ),
+        if (aged)
+          LayoutId(
+            id: 'sep',
+            child: ClipRect(child: text(_sep)),
+          ),
+        if (aged)
+          LayoutId(
+            id: 'age',
+            child: ClipRect(child: text(age!)),
+          ),
+        if (tag != null) LayoutId(id: 'tag', child: tag!),
         if (state != null)
           LayoutId(
             id: 'state',
@@ -1693,18 +1738,37 @@ class _Footer extends StatelessWidget {
                   : null,
             ),
           ),
-        LayoutId(id: 'right', child: text(right)),
+        LayoutId(
+          id: 'right',
+          child: ClipRect(child: text(right)),
+        ),
         if (tip.isNotEmpty) LayoutId(id: 'tip', child: AtlasInfoTip(tip)),
       ],
     );
   }
 }
 
+const _sep = ' · ';
+
 // A custom layout, not a LayoutBuilder: cards sit in rows sized to the tallest one.
 class _FooterLayout extends MultiChildLayoutDelegate {
-  _FooterLayout(this.height);
+  _FooterLayout(
+    this.height, {
+    required this.label,
+    required this.sep,
+    required this.age,
+    required this.right,
+    required this.keepRight,
+  });
   final double height;
-  static const _gap = 12.0;
+
+  /// What each text needs to show whole.
+  final double label, sep, age, right;
+  final bool keepRight;
+  static const _gap = 12.0, _tagGap = 6.0, _dotGap = 6.0;
+
+  /// Under these a cut text reads as noise, so it drops out instead.
+  static const _minRight = 40.0, _minLabel = 24.0;
 
   @override
   Size getSize(BoxConstraints constraints) =>
@@ -1726,25 +1790,78 @@ class _FooterLayout extends MultiChildLayoutDelegate {
       state = layoutChild('state', upTo(room));
       room -= state.width + _gap;
     }
+    Size? tag;
+    if (hasChild('tag')) {
+      tag = layoutChild('tag', upTo(room));
+      room -= tag.width + _tagGap;
+    }
+    var rightRoom = room;
     if (hasChild('left')) {
-      final left = layoutChild('left', upTo(room));
-      positionChild('left', Offset(0, mid(left)));
-      x = left.width + _gap;
-      room -= left.width + _gap;
+      var lead = 0.0;
+      if (hasChild('dot')) {
+        final dot = layoutChild('dot', upTo(room));
+        positionChild('dot', Offset(0, mid(dot)));
+        if (dot.width > 0) lead = dot.width + _dotGap;
+      }
+      final inner = room - lead;
+      double beside(double right) => right > 0 ? right + _gap : 0;
+      var rightWidth = right;
+      if (label + sep + age + beside(right) > inner) {
+        // A state keeps its place and the label gives way; a detail goes first.
+        rightWidth = keepRight
+            ? math.min(right, inner - age - _gap)
+            : inner - label - sep - age - _gap;
+        if (rightWidth < math.min(right, _minRight)) rightWidth = 0;
+      }
+      var labelRoom = math.min(label, inner - sep - age - beside(rightWidth));
+      // With an age to show, a sliver of label and its dot give it the room.
+      final bare = age > 0 && labelRoom < math.min(label, _minLabel);
+      if (bare) labelRoom = 0;
+      final left = layoutChild('left', upTo(labelRoom));
+      positionChild('left', Offset(lead, mid(left)));
+      var width = lead + left.width;
+      if (hasChild('sep')) {
+        final dotted = layoutChild('sep', upTo(bare ? 0 : sep));
+        positionChild('sep', Offset(width, mid(dotted)));
+        width += dotted.width;
+        // An age that cannot show whole is left to the tip.
+        final ago = layoutChild(
+          'age',
+          upTo(bare && inner < age ? 0 : room - width),
+        );
+        positionChild('age', Offset(width, mid(ago)));
+        width += ago.width;
+      }
+      x = width + (tag == null ? _gap : _tagGap);
+      room -= width + _gap;
+      rightRoom = math.min(room, rightWidth);
+    }
+    if (tag != null) {
+      positionChild('tag', Offset(x, mid(tag)));
+      x += tag.width + _gap;
     }
     if (state != null) {
       positionChild('state', Offset(x, mid(state)));
       x += state.width + _gap;
     }
-    final right = layoutChild('right', upTo(room));
+    final end = layoutChild(
+      'right',
+      upTo(rightRoom < math.min(right, _minRight) ? 0 : rightRoom),
+    );
     positionChild(
       'right',
-      Offset(size.width - tip.width - right.width, mid(right)),
+      Offset(size.width - tip.width - end.width, mid(end)),
     );
   }
 
   @override
-  bool shouldRelayout(_FooterLayout old) => old.height != height;
+  bool shouldRelayout(_FooterLayout old) =>
+      old.height != height ||
+      old.label != label ||
+      old.sep != sep ||
+      old.age != age ||
+      old.right != right ||
+      old.keepRight != keepRight;
 }
 
 /// A footer dot: lit while the fact it leads with is fresh.

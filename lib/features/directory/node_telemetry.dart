@@ -77,18 +77,12 @@ const List<SensorMetric> sensorMetrics = [
 
 int? _channel(Json sensor) => number(sensor['channel'])?.toInt();
 
-/// The channels that carry [key] in some point, lowest first. A channel that
-/// reports an air quality index has no raw gas reading to show.
-List<int> sensorChannels(List<Json> points, String key) {
-  Set<int> carrying(String k) => {
-    for (final p in points)
-      for (final s in rows(p['sensors']))
-        if (number(s[k]) != null) ?_channel(s),
-  };
-  final found = carrying(key);
-  if (key == 'gasOhms') found.removeAll(carrying('iaq'));
-  return found.toList()..sort();
-}
+/// The channels that carry [key] in some point, lowest first.
+List<int> sensorChannels(List<Json> points, String key) => {
+  for (final p in points)
+    for (final s in rows(p['sensors']))
+      if (number(s[key]) != null) ?_channel(s),
+}.toList()..sort();
 
 /// [points] as one sensor channel reported them, for [telemetrySeries]: every
 /// point keeps its time, so a reading without the channel breaks the line.
@@ -128,7 +122,13 @@ int? newestIaqAccuracy(List<Json> points, int channel) {
       accuracy = s['iaqAccuracy'];
     }
   }
-  return accuracy is int && accuracy >= 0 && accuracy <= 3 ? accuracy : null;
+  // JSON may write a whole number as 3.0.
+  return accuracy is num &&
+          accuracy == accuracy.roundToDouble() &&
+          accuracy >= 0 &&
+          accuracy <= 3
+      ? accuracy.toInt()
+      : null;
 }
 
 /// Amber while the sensor learns, green once it is calibrated.
