@@ -1464,6 +1464,7 @@
       "empty": "Les alertes se règlent sur les radios de votre Atlas. Ajoutez d'abord une radio.",
       "requestAttention": "Vous êtes toujours prévenu quand une de vos demandes de télémétrie demande votre attention.",
       "needsGoneQuiet": "Activez d'abord « {{name}} ».",
+      "goneQuietHint": "Un délai court peut donner de fausses alertes sur les radios entendues seulement par leurs annonces.",
       "summaryNone": "Aucune alerte activée",
       "summaryOnCount_one": "{{count}} alerte activée",
       "summaryOnCount_many": "{{count}} alertes activées",
@@ -1480,6 +1481,7 @@
       "kind": {
         "gone_quiet": "Silence",
         "back_online": "De retour",
+        "telemetry_stopped": "Télémétrie arrêtée",
         "battery_low": "Batterie faible",
         "battery_falling": "Batterie en baisse",
         "rebooted": "Redémarrage",
@@ -1527,6 +1529,7 @@
       "when": {
         "gone_quiet": "Quand la radio n'a pas été entendue depuis ce délai.",
         "back_online": "Quand la radio est de nouveau entendue après un silence.",
+        "telemetry_stopped": "Quand aucune télémétrie n'est arrivée depuis ce délai.",
         "battery_low": "Quand la batterie reste sous cette tension.",
         "battery_falling": "Quand la batterie baisse plus vite que cela en une journée.",
         "rebooted": "Quand la radio redémarre.",
@@ -1555,7 +1558,7 @@
       "alertReason": {
         "observerNoData": "Cet observateur ne remonte pas {{what}}.",
         "repeatersOnly": "Seuls les répéteurs remontent {{what}}.",
-        "notPolled": "Beacon ne sonde pas ce répéteur. Demandez d'abord sa télémétrie.",
+        "notPolled": "Aucune télémétrie n'arrive pour ce répéteur. Demandez d'abord sa télémétrie.",
         "noData": "Ce répéteur ne remonte pas {{what}}.",
         "observerNoClock": "Les observateurs n'ont pas de dérive d'horloge.",
         "clockRepeatersOnly": "Seuls les répéteurs et les serveurs de salle remontent leur horloge.",
@@ -1566,7 +1569,8 @@
         "battery": "le niveau de batterie",
         "uptime": "la durée de fonctionnement",
         "temperature": "la température",
-        "noise": "le niveau de bruit"
+        "noise": "le niveau de bruit",
+        "telemetry": "de la télémétrie"
       },
       "errors": {
         "busy": "Le serveur est occupé. Réessayez dans un instant.",

@@ -290,10 +290,16 @@ void main() {
       'This observer does not report a battery level.',
     ),
     ('repeaters_only', 'rebooted', 'Only repeaters report its uptime.'),
+    ('repeaters_only', 'telemetry_stopped', 'Only repeaters report telemetry.'),
     (
       'not_polled',
       'temperature',
-      'Beacon is not polling this repeater. Request telemetry for it first.',
+      'No telemetry is arriving for this repeater. Request telemetry for it first.',
+    ),
+    (
+      'not_polled',
+      'telemetry_stopped',
+      'No telemetry is arriving for this repeater. Request telemetry for it first.',
     ),
     ('no_data', 'noise_high', 'This repeater does not report a noise floor.'),
     ('observer_no_clock', 'clock', 'Observers have no clock drift value.'),

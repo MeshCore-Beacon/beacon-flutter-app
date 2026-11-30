@@ -1417,6 +1417,7 @@
       "empty": "Aviseringar ställs in på radioapparater i din Atlas. Lägg först till en radio.",
       "requestAttention": "Du får alltid besked när en av dina telemetribegäranden behöver uppmärksamhet.",
       "needsGoneQuiet": "Slå först på {{name}}.",
+      "goneQuietHint": "Korta tider kan ge falsklarm för radior som bara hörs genom sina annonser.",
       "summaryNone": "Inga larm på",
       "summaryOnCount_one": "{{count}} larm på",
       "summaryOnCount_other": "{{count}} larm på",
@@ -1431,6 +1432,7 @@
       "kind": {
         "gone_quiet": "Tystnat",
         "back_online": "Tillbaka online",
+        "telemetry_stopped": "Telemetri upphört",
         "battery_low": "Lågt batteri",
         "battery_falling": "Fallande batteri",
         "rebooted": "Startade om",
@@ -1478,6 +1480,7 @@
       "when": {
         "gone_quiet": "När radion inte har hörts på så här länge.",
         "back_online": "När radion hörs igen efter att ha tystnat.",
+        "telemetry_stopped": "När ingen telemetri har kommit in på så här länge.",
         "battery_low": "När batteriet stannar under den här spänningen.",
         "battery_falling": "När batteriet sjunker snabbare än så här på ett dygn.",
         "rebooted": "När radion startar om.",
@@ -1506,7 +1509,7 @@
       "alertReason": {
         "observerNoData": "Den här observatören rapporterar inte {{what}}.",
         "repeatersOnly": "Bara repeatrar rapporterar {{what}}.",
-        "notPolled": "Beacon hämtar inte data från den här repeatern. Begär telemetri för den först.",
+        "notPolled": "Ingen telemetri kommer in för den här repeatern. Begär telemetri för den först.",
         "noData": "Den här repeatern rapporterar inte {{what}}.",
         "observerNoClock": "Observatörer har inget klockavvikelsevärde.",
         "clockRepeatersOnly": "Bara repeatrar och rumsservrar rapporterar sin klocka.",
@@ -1517,7 +1520,8 @@
         "battery": "batterinivå",
         "uptime": "drifttid",
         "temperature": "temperatur",
-        "noise": "brusnivå"
+        "noise": "brusnivå",
+        "telemetry": "telemetri"
       },
       "errors": {
         "busy": "Servern är upptagen. Försök igen om en stund.",
