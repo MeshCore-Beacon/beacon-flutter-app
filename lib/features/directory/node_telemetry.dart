@@ -348,7 +348,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     }
   }
 
-  Widget _request({bool standalone = false}) {
+  Widget _request({bool standalone = false, String? pollerShown}) {
     final account = widget.account;
     if (account == null) return const SizedBox.shrink();
     return TelemetryRequestBlock(
@@ -360,6 +360,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       onOpen: widget.onOpen,
       standalone: standalone,
       foreignKnown: foreignReporters(polling).isNotEmpty,
+      pollerShown: pollerShown,
     );
   }
 
@@ -590,7 +591,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
           ),
         if (foreign.isNotEmpty)
           ..._alsoReported(foreign, colors, also: poller.isNotEmpty),
-        _request(),
+        _request(pollerShown: poller.isEmpty ? null : name),
       ],
     );
   }
