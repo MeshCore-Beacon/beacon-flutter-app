@@ -1791,6 +1791,9 @@
     },
     "requestLine": {
       "yours": "Din begäran"
+    },
+    "pollerOrigin": {
+      "fromReading": "Enligt observatörens senaste signerade mätvärde."
     }
   }
 }

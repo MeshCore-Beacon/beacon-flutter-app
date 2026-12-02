@@ -730,7 +730,76 @@ void main() {
       await pump(tester, withClaim({'foreign': true}, base));
       // Every target of a foreign claim is unassigned here, so the tag says nothing.
       expect(find.text('NOT ASSIGNED'), findsNothing);
+      // Its claim's origin is not ours to show; the reading says nothing here.
+      expect(find.text('OWN'), findsNothing);
+    });
+
+    testWidgets('a claimed observer\'s origin tag ignores the reading', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            {
+              ...target(publicKey: 'a1', requested: true),
+              'latestReadingRequested': false,
+            },
+            {...target(publicKey: 'a2'), 'latestReadingRequested': true},
+          ],
+        ),
+      );
+      Finder inCard(String key, String text) => find.descendant(
+        of: find.byKey(ValueKey('poller-target-$key')),
+        matching: find.text(text),
+      );
+      expect(inCard('a1', 'REQUESTED'), findsOneWidget);
+      expect(inCard('a1', 'OWN'), findsNothing);
+      expect(inCard('a2', 'OWN'), findsOneWidget);
+      expect(inCard('a2', 'REQUESTED'), findsNothing);
+      expect(find.byKey(const ValueKey('origin-from-reading')), findsNothing);
+    });
+
+    testWidgets('a foreign claim\'s origin tag comes from the reading', (
+      tester,
+    ) async {
+      Json foreign(Json t) => withClaim({
+        'foreign': true,
+      }, answer(own: 1, requested: 0, free: 0, accepts: false, targets: [t]));
+      final tag = find.byKey(const ValueKey('origin-from-reading'));
+
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        foreign({...target(), 'latestReadingRequested': true}),
+      );
+      expect(find.text('REQUESTED'), findsOneWidget);
+      expect(find.text('OWN'), findsNothing);
+      expect(colorOf(tester, 'REQUESTED'), colors(tester).primary);
+      expect(tag, findsOneWidget);
+      const explain = 'From this observer\'s last signed reading.';
+      expect(tester.widget<Tooltip>(tag).message, explain);
+      final node = tester.getSemantics(find.bySemanticsLabel('Requested'));
+      expect(node.hint, explain);
+      handle.dispose();
+
+      await pump(
+        tester,
+        foreign({...target(), 'latestReadingRequested': false}),
+      );
       expect(find.text('OWN'), findsOneWidget);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(colorOf(tester, 'OWN'), colors(tester).normal);
+      expect(tag, findsOneWidget);
+
+      // The claim's own flag is not used, whatever it says.
+      await pump(
+        tester,
+        foreign({...target(requested: true), 'latestReadingRequested': null}),
+      );
+      expect(find.text('OWN'), findsNothing);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsNothing);
     });
 
     testWidgets('the claim\'s Signed chip sits right of the slot count', (
@@ -832,11 +901,45 @@ void main() {
       expect(find.text('slots used'), findsNothing);
     });
 
+    testWidgets('a card\'s origin tag comes from the reading', (tester) async {
+      final tag = find.byKey(const ValueKey('origin-from-reading'));
+
+      await pump(
+        tester,
+        local([
+          {...localTarget(signed: true), 'latestReadingRequested': true},
+        ]),
+      );
+      expect(find.text('REQUESTED'), findsOneWidget);
+      expect(find.text('OWN'), findsNothing);
+      expect(tag, findsOneWidget);
+      expect(find.text('NOT ASSIGNED'), findsNothing);
+
+      await pump(
+        tester,
+        local([
+          {...localTarget(signed: true), 'latestReadingRequested': false},
+        ]),
+      );
+      expect(find.text('OWN'), findsOneWidget);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsOneWidget);
+
+      // An older server leaves the key out.
+      await pump(tester, local([localTarget(signed: true)]));
+      expect(find.text('OWN'), findsNothing);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsNothing);
+    });
+
     for (final scale in [1.0, 2.0]) {
       testWidgets('fits 320 pt at text scale $scale', (tester) async {
         await pump(
           tester,
-          local([localTarget(signed: true), localTarget()]),
+          local([
+            {...localTarget(signed: true), 'latestReadingRequested': true},
+            localTarget(),
+          ]),
           width: 320,
           textScale: scale,
         );

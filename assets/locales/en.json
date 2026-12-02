@@ -1791,6 +1791,9 @@
     },
     "requestLine": {
       "yours": "Your request"
+    },
+    "pollerOrigin": {
+      "fromReading": "From this observer's last signed reading."
     }
   }
 }

@@ -503,8 +503,28 @@ class NodePollerSection extends StatelessWidget {
     );
   }
 
+  /// An origin tag read off the newest signed reading; a tap says so.
+  Widget _readingOrigin(Widget tag, String label) {
+    final text = trKey('pollerOrigin.fromReading');
+    return Tooltip(
+      key: const ValueKey('origin-from-reading'),
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        hint: text,
+        excludeSemantics: true,
+        child: tag,
+      ),
+    );
+  }
+
   // A foreign claim's targets are all unassigned here, so the role tag is left off.
-  // [local] also drops what only a claim tells: origin, last reply, SNR, evidence.
+  // [local] also drops what only a claim tells: last reply, SNR, evidence.
   Widget _card(
     Json t,
     BeaconColors colors,
@@ -525,7 +545,29 @@ class NodePollerSection extends StatelessWidget {
     final name = textOf(t['name']);
     final nodeId = textOf(t['nodeId']);
     final open = onOpenNode;
-    final requested = t['requested'] == true;
+    // A claim made for another server, or no claim, says nothing of origin here.
+    final fromReading = foreign || local;
+    final requested = fromReading
+        ? t['latestReadingRequested']
+        : t['requested'] == true;
+    final originLabel = switch (requested) {
+      true => trKey('nodePoller.originRequested'),
+      false => trKey('nodePoller.originOwn'),
+      _ => null,
+    };
+    final origin = originLabel == null
+        ? null
+        : requested == true
+        ? _tag(
+            originLabel,
+            colors.primary,
+            fill: colors.primary.withValues(alpha: .1),
+          )
+        : _tag(
+            originLabel,
+            colors.normal,
+            fill: colors.muted.withValues(alpha: .12),
+          );
     final role = textOf(t['role']);
     final state = _state(t, colors);
     final snr = number(t['claimedSnr']);
@@ -622,20 +664,10 @@ class NodePollerSection extends StatelessWidget {
                     spacing: 4,
                     runSpacing: 4,
                     children: [
-                      if (local)
-                        ...const <Widget>[]
-                      else if (requested)
-                        _tag(
-                          trKey('nodePoller.originRequested'),
-                          colors.primary,
-                          fill: colors.primary.withValues(alpha: .1),
-                        )
-                      else
-                        _tag(
-                          trKey('nodePoller.originOwn'),
-                          colors.normal,
-                          fill: colors.muted.withValues(alpha: .12),
-                        ),
+                      if (origin != null)
+                        fromReading
+                            ? _readingOrigin(origin, originLabel!)
+                            : origin,
                       if (!foreign)
                         switch (role) {
                           'poller' => _tag(
