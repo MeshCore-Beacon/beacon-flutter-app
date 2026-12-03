@@ -1794,6 +1794,12 @@
     },
     "pollerOrigin": {
       "fromReading": "Enligt observatörens senaste signerade mätvärde."
+    },
+    "meshMapperRange": {
+      "label": "Räckvidd",
+      "disc": "Hör mobila enheter upp till cirka {{p80}} (80 % av {{n}} discovery-pingar), hälften inom {{p50}}",
+      "firstHop": "Hör mobila enheter upp till cirka {{p80}} (80 % av {{n}} wardriving-pingar), hälften inom {{p50}}",
+      "newest": "Senaste mätning {{date}}"
     }
   }
 }

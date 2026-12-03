@@ -1845,6 +1845,12 @@
     },
     "pollerOrigin": {
       "fromReading": "D'après la dernière mesure signée de cet observateur."
+    },
+    "meshMapperRange": {
+      "label": "Portée",
+      "disc": "Entend les mobiles jusqu'à environ {{p80}} (80 % de {{n}} pings de découverte), la moitié à moins de {{p50}}",
+      "firstHop": "Entend les mobiles jusqu'à environ {{p80}} (80 % de {{n}} pings de wardriving), la moitié à moins de {{p50}}",
+      "newest": "Dernier échantillon {{date}}"
     }
   }
 }

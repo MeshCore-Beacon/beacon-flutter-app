@@ -103,6 +103,9 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
   /// once its route has answered. A 404 (an older server) drops it for good.
   Json? poller;
   Object? pollerError;
+
+  /// The instance's distance unit, read once a node carries a MeshMapper range.
+  String distanceUnit = 'metric';
   bool pollingOn = false, pollerMissing = false;
   bool pollerStarted = false, pollerLoading = false;
   int pollerGeneration = 0;
@@ -308,6 +311,9 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
           linkedObserverId != null) {
         unawaited(checkPolling());
       }
+      if (object(value['meshmapper'])['range'] is Map) {
+        unawaited(loadDistanceUnit());
+      }
       if (entityKind == 'node') await loadNeighbors(g, fresh: fresh);
       if (entityKind == 'channel' && !emptyDirectoryRegion(widget.region)) {
         try {
@@ -448,6 +454,11 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
         });
       }
     }
+  }
+
+  Future<void> loadDistanceUnit() async {
+    final unit = (await widget.api.features()).distanceUnit;
+    if (mounted && unit != distanceUnit) setState(() => distanceUnit = unit);
   }
 
   Future<void> checkPolling() async {
@@ -1095,7 +1106,7 @@ class _EntityDetailScreenState extends State<EntityDetailScreen>
         ],
       ]),
       if (MeshMapperSection.hasContent(meshMapper))
-        MeshMapperSection(data: meshMapper),
+        MeshMapperSection(data: meshMapper, distanceUnit: distanceUnit),
       // Observers report their own readings, shown in the Observer view.
       if (isPolledNodeType(textOf(d['nodeTypeName'])) && observerId == null)
         NodeTelemetrySection(

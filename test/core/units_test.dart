@@ -23,4 +23,13 @@ void main() {
     expect(formatTemp(16.5, 'f'), '61.7 °F');
     expect(formatTemp(16.5, 'f', digits: 0), '62 °F');
   });
+
+  test('formatDistanceKm keeps one decimal below 10', () {
+    expect(formatDistanceKm(9.2, 'metric'), '9.2 km');
+    expect(formatDistanceKm(3, 'metric'), '3.0 km');
+    expect(formatDistanceKm(9.96, 'metric'), '10 km');
+    expect(formatDistanceKm(21.4, 'metric'), '21 km');
+    expect(formatDistanceKm(9.2, 'imperial'), '5.7 mi');
+    expect(formatDistanceKm(55, 'imperial'), '34 mi');
+  });
 }

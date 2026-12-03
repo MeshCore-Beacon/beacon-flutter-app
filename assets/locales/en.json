@@ -1794,6 +1794,12 @@
     },
     "pollerOrigin": {
       "fromReading": "From this observer's last signed reading."
+    },
+    "meshMapperRange": {
+      "label": "Range",
+      "disc": "Hears mobiles to about {{p80}} (80% of {{n}} discovery pings), half within {{p50}}",
+      "firstHop": "Hears mobiles to about {{p80}} (80% of {{n}} wardriving pings), half within {{p50}}",
+      "newest": "Newest sample {{date}}"
     }
   }
 }
