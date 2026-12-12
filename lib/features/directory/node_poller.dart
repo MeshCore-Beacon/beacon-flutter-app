@@ -7,6 +7,7 @@ import '../atlas/atlas_widgets.dart' show formatCount;
 import 'directory_widgets.dart';
 import 'foreign_source.dart';
 import 'node_chips.dart';
+import 'poll_access.dart';
 
 const _mono = 'JetBrainsMono';
 
@@ -225,6 +226,7 @@ class NodePollerSection extends StatelessWidget {
       children: [
         section(trKey('nodePoller.slots'), [
           ..._summary(claim, stale, colors, badges),
+          PollerKey(data: data),
         ]),
         section(trKey('nodePoller.targets'), [
           if (targets.isEmpty)
@@ -814,6 +816,29 @@ class NodePollerSection extends StatelessWidget {
                 ago(trKey('nodePoller.reading'), t['latestReadingAt']),
               ],
             ),
+            // Servers that do not report access leave the key out.
+            if (t.containsKey('access'))
+              Padding(
+                key: const ValueKey('target-access'),
+                padding: const EdgeInsets.only(top: 7),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${trKey('pollAccess.access')} ',
+                        style: TextStyle(color: colors.dim),
+                      ),
+                      TextSpan(
+                        text: accessLabel(t),
+                        style: TextStyle(color: accessColor(t, colors)),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontFamily: _mono, fontSize: 11),
+                ),
+              ),
             if (!local) const SizedBox(height: 7),
             if (!local)
               Text(

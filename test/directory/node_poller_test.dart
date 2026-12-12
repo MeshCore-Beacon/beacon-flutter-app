@@ -1044,4 +1044,123 @@ void main() {
       });
     }
   });
+
+  group('polling key and access', () {
+    const key =
+        'ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34';
+
+    testWidgets('no key, no block', (tester) async {
+      await pump(tester, answer(targets: [target()]));
+      expect(find.byKey(const ValueKey('poll-key')), findsNothing);
+      expect(find.byKey(const ValueKey('target-access')), findsNothing);
+    });
+
+    testWidgets('the key shows under the slots with a copy button', (
+      tester,
+    ) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pump(tester, {...answer(), 'pollKey': key});
+      expect(find.text('POLLING KEY'), findsOneWidget);
+      expect(find.text(key), findsOneWidget);
+      expect(find.byKey(const ValueKey('chip-key-verified')), findsNothing);
+      expect(
+        find.textContaining('The key this poller logs in to repeaters with'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('poll-key-copy')));
+      await tester.pump();
+      expect(copied, [key]);
+    });
+
+    testWidgets('a proven key carries the Verified chip', (tester) async {
+      await pump(tester, {
+        ...answer(),
+        'pollKey': key,
+        'pollKeyVerified': true,
+      });
+      expect(find.text('VERIFIED'), findsOneWidget);
+    });
+
+    testWidgets('a malformed key is not shown', (tester) async {
+      await pump(tester, {...answer(), 'pollKey': 42, 'pollKeyVerified': true});
+      expect(find.byKey(const ValueKey('poll-key')), findsNothing);
+    });
+
+    testWidgets('a target says the access it was given', (tester) async {
+      String shown(String publicKey) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.descendant(
+                of: find.byKey(ValueKey('poller-target-$publicKey')),
+                matching: find.byKey(const ValueKey('target-access')),
+              ),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .toPlainText();
+      await pump(
+        tester,
+        answer(
+          targets: [
+            {...target(publicKey: 'a1'), 'access': 'guest', 'keyMode': 'own'},
+            {...target(publicKey: 'a2'), 'access': 'read_only'},
+            {
+              ...target(publicKey: 'a3'),
+              'access': 'read_write',
+              'keyMode': 'password',
+            },
+            {...target(publicKey: 'a4'), 'access': null},
+            target(publicKey: 'a5'),
+          ],
+        ),
+      );
+      expect(shown('a1'), 'Access Guest');
+      expect(shown('a2'), 'Access Read-only');
+      expect(shown('a3'), 'Access Read/write · password');
+      expect(shown('a4'), 'Access -');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('poller-target-a5')),
+          matching: find.byKey(const ValueKey('target-access')),
+        ),
+        findsNothing,
+      );
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('fits 320 pt at text scale $scale', (tester) async {
+        await pump(
+          tester,
+          {
+            ...answer(
+              targets: [
+                {...target(), 'access': 'read_write', 'keyMode': 'password'},
+              ],
+            ),
+            'pollKey': key,
+            'pollKeyVerified': true,
+          },
+          width: 320,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
 }

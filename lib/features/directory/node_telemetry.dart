@@ -12,6 +12,7 @@ import '../atlas/atlas.dart' show hourMs;
 import 'directory_widgets.dart';
 import 'foreign_source.dart';
 import 'node_chips.dart';
+import 'poll_access.dart';
 import 'telemetry_request.dart';
 
 const _ranges = {'24h': '24h', '7d': '168h', '30d': '720h'};
@@ -574,12 +575,18 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
                       style: TextStyle(fontSize: 12, color: colors.muted),
                     ),
                   ),
+                  if (accessChip(poller, colors) case final chip?) ...[
+                    const SizedBox(width: 8),
+                    chip,
+                  ],
                   if (poller.isNotEmpty)
                     const Icon(Icons.chevron_right, size: 16),
                 ],
               ),
             ),
           ),
+        // Only the elected poller: a standby's access says nothing of these readings.
+        if (pollAccess(poller) == 'guest') GrantHint(poller: poller),
         // Asked for by the owner: a repeater polled twice should say so.
         if (poller.isNotEmpty && foreign.isNotEmpty)
           Align(
