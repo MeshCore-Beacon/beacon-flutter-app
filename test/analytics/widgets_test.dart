@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:beacon/core/api.dart';
+import 'package:beacon/features/analytics/advertiser_list.dart';
 import 'package:beacon/features/analytics/analytics_screen.dart';
 import 'package:beacon/features/analytics/charts.dart';
 import 'package:beacon/features/analytics/transforms.dart';
@@ -12,6 +13,36 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('advertisers omit entire 🚫 rows and keep unnamed nodes', (
+    tester,
+  ) async {
+    Widget list(List<Map<String, dynamic>> nodes) => MaterialApp(
+      home: Scaffold(
+        body: AdvertiserList(nodes: nodes, days: 1, onOpen: (_, _) {}),
+      ),
+    );
+    const hidden = {'nodeId': 'a', 'nodeName': '🇷🇴 🚫', 'iata': 'IAS'};
+    await tester.pumpWidget(
+      list([
+        hidden,
+        {'nodeName': 'Open 📻'},
+        {'nodeName': null, 'publicKey': 'deadbeef00112233'},
+      ]),
+    );
+    expect(find.text('🇷🇴 🚫'), findsNothing);
+    expect(find.text('IAS'), findsNothing);
+    expect(find.text('Open 📻'), findsOneWidget);
+    expect(find.text('deadbeef'), findsOneWidget);
+    expect(find.byType(Divider), findsOneWidget);
+
+    await tester.pumpWidget(
+      list([
+        {'nodeName': 'old 🚫 node'},
+      ]),
+    );
+    expect(find.byType(AnalyticsEmptyState), findsOneWidget);
+  });
+
   testWidgets(
     'zero-sample histogram shows no observations instead of empty axes',
     (tester) async {

@@ -19,7 +19,8 @@ class AdvertiserList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BeaconColors.of(context);
-    if (nodes.isEmpty) return const AnalyticsEmptyState();
+    final visible = nodes.where((n) => !textOf(n['nodeName']).contains('🚫'));
+    if (visible.isEmpty) return const AnalyticsEmptyState();
     Widget chip(String text, Color color) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -76,12 +77,12 @@ class AdvertiserList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < nodes.length; i++) ...[
+        for (final (i, node) in visible.indexed) ...[
           if (i > 0) Divider(height: 1, color: colors.borderSubtle),
           InkWell(
-            onTap: textOf(nodes[i]['nodeId']).isEmpty
+            onTap: textOf(node['nodeId']).isEmpty
                 ? null
-                : () => onOpen('node', textOf(nodes[i]['nodeId'])),
+                : () => onOpen('node', textOf(node['nodeId'])),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
               child: Column(
@@ -91,10 +92,7 @@ class AdvertiserList extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          textOf(
-                            nodes[i]['nodeName'],
-                            shortKey(nodes[i]['publicKey']),
-                          ),
+                          textOf(node['nodeName'], shortKey(node['publicKey'])),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -105,7 +103,7 @@ class AdvertiserList extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (textOf(nodes[i]['nodeId']).isNotEmpty)
+                      if (textOf(node['nodeId']).isNotEmpty)
                         Icon(
                           Icons.chevron_right,
                           size: 17,
@@ -118,31 +116,23 @@ class AdvertiserList extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      if (textOf(nodes[i]['nodeTypeName']).isNotEmpty)
+                      if (textOf(node['nodeTypeName']).isNotEmpty)
                         chip(
-                          textOf(nodes[i]['nodeTypeName']).replaceAll('_', ' '),
+                          textOf(node['nodeTypeName']).replaceAll('_', ' '),
                           analyticsNodeColor(
-                            textOf(nodes[i]['nodeTypeName']),
+                            textOf(node['nodeTypeName']),
                             context,
                           ),
                         ),
-                      if (textOf(nodes[i]['iata']).isNotEmpty)
-                        chip(textOf(nodes[i]['iata']), colors.primary),
+                      if (textOf(node['iata']).isNotEmpty)
+                        chip(textOf(node['iata']), colors.primary),
                     ],
                   ),
                   const SizedBox(height: 9),
                   Row(
                     children: [
-                      stat(
-                        'Flood',
-                        nodes[i]['floodAdvertCount'],
-                        colors.secondary,
-                      ),
-                      stat(
-                        'Direct',
-                        nodes[i]['directAdvertCount'],
-                        colors.primary,
-                      ),
+                      stat('Flood', node['floodAdvertCount'], colors.secondary),
+                      stat('Direct', node['directAdvertCount'], colors.primary),
                     ],
                   ),
                 ],
