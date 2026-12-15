@@ -395,7 +395,19 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       return null;
     }
     final colors = BeaconColors.of(context);
-    final bucketMs = _intervalMs[_ranges[range]]!;
+    final bucketMs =
+        _intervalMs[telemetry['range']] ?? _intervalMs[_ranges[range]]!;
+    // A slower poll can skip hourly buckets. A reading without a particular field must still break that line.
+    final bridges = <(double, double)>{};
+    if (bucketMs == hourMs) {
+      for (var i = 1; i < points.length; i++) {
+        final from = number(points[i - 1]['t']), to = number(points[i]['t']);
+        if (from == null || to == null) continue;
+        if (to - from == 2 * hourMs || to - from == 3 * hourMs) {
+          bridges.add((from, to));
+        }
+      }
+    }
     bool has(String key) => points.any((p) => number(p[key]) != null);
     // Readings come hours apart, so a lone point needs its dot to be seen.
     Widget chart(
@@ -410,6 +422,8 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
         unit: unit,
         showSingleSeriesToggle: false,
         showDots: true,
+        bridgeGaps: bridges.isNotEmpty,
+        bridgeSpans: bridges,
         series: series,
       ),
     );

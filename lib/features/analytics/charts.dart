@@ -314,7 +314,7 @@ class _StatsQueryState extends State<StatsQuery> with WidgetsBindingObserver {
 }
 
 /// The reading before and after each gap, as two-point runs for a bridging line.
-List<FlSpot> gapBridges(List<FlSpot> spots) {
+List<FlSpot> gapBridges(List<FlSpot> spots, {Set<(double, double)>? spans}) {
   final out = <FlSpot>[];
   FlSpot? last;
   var gap = false;
@@ -323,7 +323,9 @@ List<FlSpot> gapBridges(List<FlSpot> spots) {
       gap = last != null;
       continue;
     }
-    if (gap) out.addAll([last!, spot, FlSpot.nullSpot]);
+    if (gap && (spans == null || spans.contains((last!.x, spot.x)))) {
+      out.addAll([last!, spot, FlSpot.nullSpot]);
+    }
     last = spot;
     gap = false;
   }
@@ -340,6 +342,7 @@ class TimeChart extends StatefulWidget {
     this.showSingleSeriesToggle = true,
     this.showDots = false,
     this.bridgeGaps = false,
+    this.bridgeSpans,
     this.fill = true,
     this.height = 200,
     this.colors,
@@ -359,6 +362,9 @@ class TimeChart extends StatefulWidget {
 
   /// Join the readings either side of a gap with a faint dashed line.
   final bool bridgeGaps;
+
+  /// Limit bridges to pairs of x coordinates. By default all gaps qualify.
+  final Set<(double, double)>? bridgeSpans;
 
   /// Shade under a lone series.
   final bool fill;
@@ -494,7 +500,8 @@ class _TimeChartState extends State<TimeChart> {
     }
     final bridges = [
       if (widget.bridgeGaps && !widget.stacked)
-        for (var i = 0; i < active.length; i++) (i, gapBridges(plotted[i])),
+        for (var i = 0; i < active.length; i++)
+          (i, gapBridges(plotted[i], spans: widget.bridgeSpans)),
     ].where((b) => b.$2.isNotEmpty).toList();
     return Column(
       mainAxisSize: MainAxisSize.min,

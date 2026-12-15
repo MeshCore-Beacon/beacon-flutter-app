@@ -11,6 +11,7 @@ import 'package:beacon/features/directory/directory.dart';
 import 'package:beacon/features/directory/node_chips.dart';
 import 'package:beacon/features/directory/node_telemetry.dart';
 import 'package:beacon/features/directory/poll_access.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -487,6 +488,46 @@ void main() {
       final charts = tester.widgetList<TimeChart>(find.byType(TimeChart));
       expect(charts.length, 4);
       expect(charts.every((c) => c.showDots), isTrue);
+    });
+
+    testWidgets('24h charts dash short gaps only between adjacent readings', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        telemetry: {
+          'polled': true,
+          'points': [
+            point(0, {'temperatureC': 0}),
+            point(3 * hour, {'temperatureC': 6}),
+            point(5 * hour, {'temperatureC': 8}),
+            point(6 * hour, {'temperatureC': 9}),
+            point(7 * hour),
+            point(8 * hour, {'temperatureC': 12}),
+            point(12 * hour, {'temperatureC': 13}),
+          ],
+        },
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(trKey('nodeTelemetry.range24h')).last);
+      await tester.pumpAndSettle();
+
+      final bars = tester
+          .widget<LineChart>(find.byType(LineChart))
+          .data
+          .lineBarsData;
+      final readings = bars.singleWhere((bar) => bar.dashArray == null);
+      expect(
+        [for (final s in readings.spots) s.isNull() ? null : s.y],
+        [0, null, 6, null, 8, 9, null, 12, null, 13],
+      );
+      final bridge = bars.singleWhere((bar) => bar.dashArray != null);
+      expect(bridge.dotData.show, isFalse);
+      expect(
+        [for (final s in bridge.spots.where((s) => s.isNotNull())) (s.x, s.y)],
+        [(0, 0), (3 * hour, 6), (3 * hour, 6), (5 * hour, 8)],
+      );
     });
 
     testWidgets('a failure after a range change recovers on retry', (
