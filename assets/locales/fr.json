@@ -1839,6 +1839,60 @@
       "calibrating": "Calibrage en cours ({{n}}/3)",
       "calibrated": "Calibré (3/3)",
       "accuracyHelp": "Le capteur se calibre tout seul en quelques heures à quelques jours et indique où il en est, de 0 à 3. En dessous de 3, l’indice de qualité de l’air est une estimation et peut encore beaucoup changer."
+    },
+    "requestLine": {
+      "yours": "Votre demande"
+    },
+    "pollerOrigin": {
+      "fromReading": "D'après la dernière mesure signée de cet observateur."
+    },
+    "meshMapperRange": {
+      "label": "Portée",
+      "disc": "Entend les mobiles jusqu'à environ {{p80}} (80 % de {{n}} pings de découverte), la moitié à moins de {{p50}}",
+      "firstHop": "Entend les mobiles jusqu'à environ {{p80}} (80 % de {{n}} pings de wardriving), la moitié à moins de {{p50}}",
+      "newest": "Dernier échantillon {{date}}"
+    },
+    "signalStripping": {
+      "brokerExplain": "{{broker}} retire le SNR et le RSSI. Les observations et les paquets qui passent par ce serveur n'auront pas de données de signal. Pour qu'elles soient incluses, l'administrateur de ce serveur MQTT doit en modifier la configuration.",
+      "brokerLabel": "{{broker}} retire les données de signal",
+      "observerExplain": "Aucun des serveurs MQTT de cet observateur n'envoie de données de signal (SNR et RSSI). Ses observations et ses paquets n'en auront pas. Pour qu'elles soient incluses, l'administrateur du serveur MQTT doit en modifier la configuration.",
+      "observerLabel": "Pas de données de signal",
+      "pollerTitle": "Interrogation sans données de signal",
+      "pollerBrokers_one": "Le serveur MQTT de cet observateur retire le SNR et le RSSI : {{brokers}}",
+      "pollerBrokers_other": "Les serveurs MQTT de cet observateur retirent le SNR et le RSSI : {{brokers}}",
+      "pollerNoNames": "Le serveur MQTT de cet observateur retire le SNR et le RSSI.",
+      "pollerBackup": "Il peut quand même interroger. Pour un répéteur qu'il a entendu sans données de signal, il n'est choisi que si aucun observateur en bon état avec des données de signal n'entend ce répéteur. Sinon, il reste en réserve.",
+      "heardNoSignal_one": "Entendu directement {{count}} fois, sans données de signal",
+      "heardNoSignal_other": "Entendu directement {{count}} fois, sans données de signal"
+    },
+    "pollAccess": {
+      "base": "Télémétrie de base",
+      "full": "Télémétrie complète",
+      "intro": "{{name}} interroge ce répéteur en tant qu'invité et ne reçoit donc que la batterie et la température de la carte. L'administrateur du répéteur peut lui donner accès à tous les capteurs avec cette commande :",
+      "what": "Ce que fait la commande",
+      "runByLabel": "Exécutée par :",
+      "runBy": "l'administrateur du répéteur, dans sa CLI (administration à distance ou port série).",
+      "givesLabel": "Donne :",
+      "gives": "un accès en lecture seule à une seule clé, la clé d'interrogation de {{name}}. Personne d'autre n'y gagne quoi que ce soit.",
+      "readsLabel": "Elle peut alors lire :",
+      "reads": "tous les capteurs du répéteur (tension, courant, température, humidité, etc.), et elle peut s'abonner aux mises à jour de télémétrie que le répéteur envoie de lui-même.",
+      "cannotLabel": "Elle ne peut pas :",
+      "cannot": "modifier les réglages, exécuter des commandes CLI ni lire la liste d'accès. Cela demande les droits d'administrateur.",
+      "locationLabel": "Position :",
+      "location": "si le GPS du répéteur est allumé, les connexions en lecture seule peuvent aussi obtenir sa position en direct. Les observateurs la retirent avant de publier, sauf si leur opérateur l'active, et Beacon ne l'affiche pas.",
+      "lastsLabel": "Durée :",
+      "lasts": "enregistré sur le répéteur, donc conservé après un redémarrage, jusqu'à ce que vous l'annuliez.",
+      "undo": "Pour annuler, exécutez la même commande terminée par 0.",
+      "copyUndo": "Copier l'annulation",
+      "unverified": "{{name}} interroge ce répéteur en tant qu'invité et ne reçoit donc que la batterie et la température de la carte. Il n'a pas encore prouvé sa clé d'interrogation, il n'y a donc aucune clé à autoriser. Elle apparaîtra après la prochaine connexion de l'observateur.",
+      "access": "Accès",
+      "guest": "Invité",
+      "readOnly": "Lecture seule",
+      "readWrite": "Lecture/écriture",
+      "password": "mot de passe",
+      "pollingKey": "Clé d'interrogation",
+      "keyVerified": "Vérifiée",
+      "pollingKeyNote": "La clé avec laquelle cet interrogateur se connecte aux répéteurs. L'administrateur d'un répéteur peut lui donner un accès en lecture seule avec setperm <clé> 1."
     }
   }
 }

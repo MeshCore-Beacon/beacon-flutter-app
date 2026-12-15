@@ -1788,6 +1788,60 @@
       "calibrating": "Kalibrerar ({{n}}/3)",
       "calibrated": "Kalibrerad (3/3)",
       "accuracyHelp": "Sensorn kalibrerar sig själv under timmar till dagar och anger hur långt den har kommit, från 0 till 3. Under 3 är luftkvalitetsindexet en uppskattning som fortfarande kan ändras mycket."
+    },
+    "requestLine": {
+      "yours": "Din begäran"
+    },
+    "pollerOrigin": {
+      "fromReading": "Enligt observatörens senaste signerade mätvärde."
+    },
+    "meshMapperRange": {
+      "label": "Räckvidd",
+      "disc": "Hör mobila enheter upp till cirka {{p80}} (80 % av {{n}} discovery-pingar), hälften inom {{p50}}",
+      "firstHop": "Hör mobila enheter upp till cirka {{p80}} (80 % av {{n}} wardriving-pingar), hälften inom {{p50}}",
+      "newest": "Senaste mätning {{date}}"
+    },
+    "signalStripping": {
+      "brokerExplain": "{{broker}} tar bort SNR och RSSI. Observationer och paket som kommer via den saknar signaldata. Om du vill ha med dem måste administratören för den MQTT-servern ändra dess inställningar.",
+      "brokerLabel": "{{broker}} tar bort signaldata",
+      "observerExplain": "Ingen av den här observatörens MQTT-servrar skickar signaldata (SNR och RSSI). Dess observationer och paket kommer att sakna dem. Om du vill ha med dem måste administratören för MQTT-servern ändra dess inställningar.",
+      "observerLabel": "Inga signaldata",
+      "pollerTitle": "Avläser utan signaldata",
+      "pollerBrokers_one": "Den här observatörens MQTT-server tar bort SNR och RSSI: {{brokers}}",
+      "pollerBrokers_other": "Den här observatörens MQTT-servrar tar bort SNR och RSSI: {{brokers}}",
+      "pollerNoNames": "Den här observatörens MQTT-server tar bort SNR och RSSI.",
+      "pollerBackup": "Den kan fortfarande avläsa. För en repeater som den har hört utan signaldata väljs den bara när ingen fungerande observatör med signaldata hör den repeatern. Annars står den som reserv.",
+      "heardNoSignal_one": "Hörd direkt {{count}} gång, inga signaldata",
+      "heardNoSignal_other": "Hörd direkt {{count}} gånger, inga signaldata"
+    },
+    "pollAccess": {
+      "base": "Grundtelemetri",
+      "full": "Full telemetri",
+      "intro": "{{name}} läser av den här repeatern som gäst och får därför bara batteri och korttemperatur. Repeaterns administratör kan låta den läsa alla sensorer med det här kommandot:",
+      "what": "Vad kommandot gör",
+      "runByLabel": "Körs av:",
+      "runBy": "repeaterns administratör, i dess CLI (fjärradministration eller seriellt).",
+      "givesLabel": "Ger:",
+      "gives": "läsbehörighet till en enda nyckel, avläsningsnyckeln för {{name}}. Ingen annan får något.",
+      "readsLabel": "Den kan då läsa:",
+      "reads": "alla sensorer repeatern har (spänning, ström, temperatur, luftfuktighet och så vidare), och den kan prenumerera på telemetriuppdateringar som repeatern skickar själv.",
+      "cannotLabel": "Den kan inte:",
+      "cannot": "ändra inställningar, köra CLI-kommandon eller läsa åtkomstlistan. Det kräver administratör.",
+      "locationLabel": "Position:",
+      "location": "om repeaterns GPS är på kan inloggningar med läsbehörighet också få dess aktuella position. Observatörer tar bort den före publicering om inte deras operatör slår på det, och Beacon visar den inte.",
+      "lastsLabel": "Gäller:",
+      "lasts": "sparas på repeatern och finns kvar efter omstart, tills du ångrar det.",
+      "undo": "För att ångra, kör samma kommando med 0 på slutet.",
+      "copyUndo": "Kopiera ångra",
+      "unverified": "{{name}} läser av den här repeatern som gäst och får därför bara batteri och korttemperatur. Den har inte bevisat sin avläsningsnyckel än, så det finns ingen nyckel att ge behörighet. Den visas efter observatörens nästa anslutning.",
+      "access": "Åtkomst",
+      "guest": "Gäst",
+      "readOnly": "Skrivskyddad",
+      "readWrite": "Läs/skriv",
+      "password": "lösenord",
+      "pollingKey": "Avläsningsnyckel",
+      "keyVerified": "Verifierad",
+      "pollingKeyNote": "Nyckeln som den här pollaren loggar in på repeatrar med. En repeaters administratör kan ge den läsbehörighet med setperm <nyckel> 1."
     }
   }
 }

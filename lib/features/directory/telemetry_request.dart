@@ -89,6 +89,7 @@ class TelemetryRequestBlock extends StatefulWidget {
     required this.onOpen,
     this.standalone = false,
     this.foreignKnown = false,
+    this.pollerShown,
   });
   final ApiClient api;
   final AccountState account;
@@ -98,6 +99,9 @@ class TelemetryRequestBlock extends StatefulWidget {
 
   /// The polling view lists a foreign observer, so the user is asked before sending.
   final bool foreignKnown;
+
+  /// The poller the section's poll line already names, so a healthy request need not repeat it.
+  final String? pollerShown;
   @override
   State<TelemetryRequestBlock> createState() => _TelemetryRequestBlockState();
 }
@@ -300,7 +304,11 @@ class _TelemetryRequestBlockState extends State<TelemetryRequestBlock> {
               size: 9,
               color: requestDotColor(request, BeaconColors.of(context)),
             ),
-            Text(requestLineText(request)),
+            Text(
+              requestRepeatsPoller(request, widget.pollerShown)
+                  ? trKey('requestLine.yours')
+                  : requestLineText(request),
+            ),
             TextButton(
               key: const ValueKey('request-open-profile'),
               onPressed: () => Navigator.push(

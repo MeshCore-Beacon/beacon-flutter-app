@@ -1,1 +1,6 @@
-First public beta. Live packet feed, packet analyzer, paths on the map, node and observer directories, and analytics. Feedback welcome on the Play page or GitHub.
+New in 2.3.5
+- See repeater range from MeshMapper reports and check which sensors a poller can read.
+- Spot brokers that leave out signal strength.
+- Trace cards show the hops reached. Open a trace for the full planned route.
+- Dashed lines connect readings two or three hours apart on 24-hour repeater charts. Longer gaps stay open.
+- The top advertisers list now respects the opt-out symbol in node names.

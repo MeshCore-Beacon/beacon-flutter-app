@@ -336,6 +336,33 @@ void main() {
     expect(find.text('Being polled'), findsNothing);
   });
 
+  group('a healthy request under a poll line that names its poller', () {
+    final howl = {
+      'observerId': 'o1',
+      'name': 'HOWL',
+      'state': 'ok',
+      'stateAt': 1700000000000,
+    };
+    setUp(
+      () => requests = [
+        {...existing('active'), 'poller': howl},
+      ],
+    );
+
+    testWidgets('does not name the poller twice', (tester) async {
+      await pump(tester, readings: true, poller: howl);
+      expect(find.text('Your request'), findsOneWidget);
+      expect(find.text('Being polled by HOWL'), findsNothing);
+      expect(find.text('Manage in profile'), findsOneWidget);
+    });
+
+    testWidgets('still names it when no poll line shows', (tester) async {
+      await pump(tester);
+      expect(find.text('Being polled by HOWL'), findsOneWidget);
+      expect(find.text('Your request'), findsNothing);
+    });
+  });
+
   testWidgets('a request matches the repeater by key when its id is missing', (
     tester,
   ) async {

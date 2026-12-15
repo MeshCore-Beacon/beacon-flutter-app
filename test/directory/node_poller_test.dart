@@ -301,6 +301,103 @@ void main() {
     expect(quiet.evaluate().length, answering.evaluate().length - 1);
   });
 
+  testWidgets('a feed without signal data is named above the slots', (
+    tester,
+  ) async {
+    await pump(tester, answer());
+    expect(find.byKey(const ValueKey('poller-signal-missing')), findsNothing);
+
+    await pump(tester, {
+      ...answer(),
+      'signalMissing': true,
+      'strippingBrokers': ['broker-a'],
+    });
+    expect(find.text('Polling without signal data'), findsOneWidget);
+    expect(
+      find.text("This observer's MQTT server strips SNR and RSSI: broker-a"),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'It can still poll. For a repeater it heard without signal data, it is '
+        'only picked when no healthy observer with signal data can hear that '
+        'repeater. Otherwise it stands by as backup.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.text('Polling without signal data')).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('poller-meter'))).dy,
+      ),
+    );
+
+    await pump(tester, {
+      ...answer(),
+      'signalMissing': true,
+      'strippingBrokers': ['broker-a', 'broker-b'],
+    });
+    expect(
+      find.text(
+        "This observer's MQTT servers strip SNR and RSSI: broker-a, broker-b",
+      ),
+      findsOneWidget,
+    );
+
+    // The flag without names, and on an observer with no claim.
+    await pump(tester, {'claim': null, 'targets': [], 'signalMissing': true});
+    expect(
+      find.text("This observer's MQTT server strips SNR and RSSI."),
+      findsOneWidget,
+    );
+    expect(find.textContaining('stands by as backup'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the election line is left out off this server\'s election', (
+    tester,
+  ) async {
+    const flags = {
+      'signalMissing': true,
+      'strippingBrokers': ['broker-a'],
+    };
+    Future<void> expectNoElectionLine() async {
+      expect(find.text('Polling without signal data'), findsOneWidget);
+      expect(
+        find.text("This observer's MQTT server strips SNR and RSSI: broker-a"),
+        findsOneWidget,
+      );
+      expect(find.textContaining('stands by as backup'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+
+    // Local mode: repeaters but no claim.
+    await pump(tester, {
+      'claim': null,
+      'readings24h': 4,
+      'targets': [target()],
+      ...flags,
+    });
+    expect(find.byKey(const ValueKey('poller-local-note')), findsOneWidget);
+    await expectNoElectionLine();
+
+    // A claim made for another server.
+    final base = answer(targets: [target()]);
+    await pump(tester, {
+      ...base,
+      'claim': {...object(base['claim']), 'foreign': true},
+      ...flags,
+    });
+    await expectNoElectionLine();
+  });
+
+  testWidgets('adverts heard without signal data say so', (tester) async {
+    await pump(tester, answer(targets: [target(evidenceCount: 7)]));
+    expect(find.text('Heard directly 7 times, no signal data'), findsOneWidget);
+    await pump(tester, answer(targets: [target(evidenceCount: 1)]));
+    expect(find.text('Heard directly 1 time, no signal data'), findsOneWidget);
+  });
+
   testWidgets('the stats and evidence lines fill in or say never', (
     tester,
   ) async {
@@ -730,7 +827,76 @@ void main() {
       await pump(tester, withClaim({'foreign': true}, base));
       // Every target of a foreign claim is unassigned here, so the tag says nothing.
       expect(find.text('NOT ASSIGNED'), findsNothing);
+      // Its claim's origin is not ours to show; the reading says nothing here.
+      expect(find.text('OWN'), findsNothing);
+    });
+
+    testWidgets('a claimed observer\'s origin tag ignores the reading', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        answer(
+          targets: [
+            {
+              ...target(publicKey: 'a1', requested: true),
+              'latestReadingRequested': false,
+            },
+            {...target(publicKey: 'a2'), 'latestReadingRequested': true},
+          ],
+        ),
+      );
+      Finder inCard(String key, String text) => find.descendant(
+        of: find.byKey(ValueKey('poller-target-$key')),
+        matching: find.text(text),
+      );
+      expect(inCard('a1', 'REQUESTED'), findsOneWidget);
+      expect(inCard('a1', 'OWN'), findsNothing);
+      expect(inCard('a2', 'OWN'), findsOneWidget);
+      expect(inCard('a2', 'REQUESTED'), findsNothing);
+      expect(find.byKey(const ValueKey('origin-from-reading')), findsNothing);
+    });
+
+    testWidgets('a foreign claim\'s origin tag comes from the reading', (
+      tester,
+    ) async {
+      Json foreign(Json t) => withClaim({
+        'foreign': true,
+      }, answer(own: 1, requested: 0, free: 0, accepts: false, targets: [t]));
+      final tag = find.byKey(const ValueKey('origin-from-reading'));
+
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        foreign({...target(), 'latestReadingRequested': true}),
+      );
+      expect(find.text('REQUESTED'), findsOneWidget);
+      expect(find.text('OWN'), findsNothing);
+      expect(colorOf(tester, 'REQUESTED'), colors(tester).primary);
+      expect(tag, findsOneWidget);
+      const explain = 'From this observer\'s last signed reading.';
+      expect(tester.widget<Tooltip>(tag).message, explain);
+      final node = tester.getSemantics(find.bySemanticsLabel('Requested'));
+      expect(node.hint, explain);
+      handle.dispose();
+
+      await pump(
+        tester,
+        foreign({...target(), 'latestReadingRequested': false}),
+      );
       expect(find.text('OWN'), findsOneWidget);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(colorOf(tester, 'OWN'), colors(tester).normal);
+      expect(tag, findsOneWidget);
+
+      // The claim's own flag is not used, whatever it says.
+      await pump(
+        tester,
+        foreign({...target(requested: true), 'latestReadingRequested': null}),
+      );
+      expect(find.text('OWN'), findsNothing);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsNothing);
     });
 
     testWidgets('the claim\'s Signed chip sits right of the slot count', (
@@ -832,11 +998,164 @@ void main() {
       expect(find.text('slots used'), findsNothing);
     });
 
+    testWidgets('a card\'s origin tag comes from the reading', (tester) async {
+      final tag = find.byKey(const ValueKey('origin-from-reading'));
+
+      await pump(
+        tester,
+        local([
+          {...localTarget(signed: true), 'latestReadingRequested': true},
+        ]),
+      );
+      expect(find.text('REQUESTED'), findsOneWidget);
+      expect(find.text('OWN'), findsNothing);
+      expect(tag, findsOneWidget);
+      expect(find.text('NOT ASSIGNED'), findsNothing);
+
+      await pump(
+        tester,
+        local([
+          {...localTarget(signed: true), 'latestReadingRequested': false},
+        ]),
+      );
+      expect(find.text('OWN'), findsOneWidget);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsOneWidget);
+
+      // An older server leaves the key out.
+      await pump(tester, local([localTarget(signed: true)]));
+      expect(find.text('OWN'), findsNothing);
+      expect(find.text('REQUESTED'), findsNothing);
+      expect(tag, findsNothing);
+    });
+
     for (final scale in [1.0, 2.0]) {
       testWidgets('fits 320 pt at text scale $scale', (tester) async {
         await pump(
           tester,
-          local([localTarget(signed: true), localTarget()]),
+          local([
+            {...localTarget(signed: true), 'latestReadingRequested': true},
+            localTarget(),
+          ]),
+          width: 320,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('polling key and access', () {
+    const key =
+        'ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34';
+
+    testWidgets('no key, no block', (tester) async {
+      await pump(tester, answer(targets: [target()]));
+      expect(find.byKey(const ValueKey('poll-key')), findsNothing);
+      expect(find.byKey(const ValueKey('target-access')), findsNothing);
+    });
+
+    testWidgets('the key shows under the slots with a copy button', (
+      tester,
+    ) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pump(tester, {...answer(), 'pollKey': key});
+      expect(find.text('POLLING KEY'), findsOneWidget);
+      expect(find.text(key), findsOneWidget);
+      expect(find.byKey(const ValueKey('chip-key-verified')), findsNothing);
+      expect(
+        find.textContaining('The key this poller logs in to repeaters with'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('poll-key-copy')));
+      await tester.pump();
+      expect(copied, [key]);
+    });
+
+    testWidgets('a proven key carries the Verified chip', (tester) async {
+      await pump(tester, {
+        ...answer(),
+        'pollKey': key,
+        'pollKeyVerified': true,
+      });
+      expect(find.text('VERIFIED'), findsOneWidget);
+    });
+
+    testWidgets('a malformed key is not shown', (tester) async {
+      await pump(tester, {...answer(), 'pollKey': 42, 'pollKeyVerified': true});
+      expect(find.byKey(const ValueKey('poll-key')), findsNothing);
+    });
+
+    testWidgets('a target says the access it was given', (tester) async {
+      String shown(String publicKey) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.descendant(
+                of: find.byKey(ValueKey('poller-target-$publicKey')),
+                matching: find.byKey(const ValueKey('target-access')),
+              ),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .toPlainText();
+      await pump(
+        tester,
+        answer(
+          targets: [
+            {...target(publicKey: 'a1'), 'access': 'guest', 'keyMode': 'own'},
+            {...target(publicKey: 'a2'), 'access': 'read_only'},
+            {
+              ...target(publicKey: 'a3'),
+              'access': 'read_write',
+              'keyMode': 'password',
+            },
+            {...target(publicKey: 'a4'), 'access': null},
+            target(publicKey: 'a5'),
+          ],
+        ),
+      );
+      expect(shown('a1'), 'Access Guest');
+      expect(shown('a2'), 'Access Read-only');
+      expect(shown('a3'), 'Access Read/write · password');
+      expect(shown('a4'), 'Access -');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('poller-target-a5')),
+          matching: find.byKey(const ValueKey('target-access')),
+        ),
+        findsNothing,
+      );
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('fits 320 pt at text scale $scale', (tester) async {
+        await pump(
+          tester,
+          {
+            ...answer(
+              targets: [
+                {...target(), 'access': 'read_write', 'keyMode': 'password'},
+              ],
+            ),
+            'pollKey': key,
+            'pollKeyVerified': true,
+          },
           width: 320,
           textScale: scale,
         );

@@ -96,6 +96,12 @@ String requestLineText(Json request) {
   return trKey('pollerState.$key').replaceAll('{{name}}', name);
 }
 
+/// Whether a healthy request's line would only repeat the poller [shown] elsewhere.
+bool requestRepeatsPoller(Json request, String? shown) =>
+    shown != null &&
+    _pollerKey(request) == 'ok' &&
+    textOf(object(request['poller'])['name']) == shown;
+
 /// Whether [requestLineText] already names the poller.
 bool requestLineNamesPoller(Json request) => _pollerKey(request) != null;
 

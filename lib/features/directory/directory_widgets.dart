@@ -31,6 +31,13 @@ String stamp(dynamic value) {
   return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
+/// The local day of [stamp], without the time.
+String stampDay(dynamic value) {
+  final d = epoch(value)?.toLocal();
+  if (d == null) return tr('Unknown');
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
 String label(Json row) => textOf(
   row['name'] ??
       row['displayName'] ??

@@ -13,12 +13,15 @@ Future<void> pumpNode(
   WidgetTester tester,
   Map<String, dynamic> node, {
   bool open = true,
+  Map<String, dynamic>? info,
 }) async {
   final api = ApiClient(
     Uri.parse('https://test.invalid'),
     client: MockClient((request) async {
       final path = request.url.path;
-      final body = path.endsWith('/observations')
+      final body = path.endsWith('/info') && info != null
+          ? info
+          : path.endsWith('/observations')
           ? {'items': [], 'hasMore': false}
           : path.endsWith('/neighbors')
           ? []
@@ -259,6 +262,150 @@ void main() {
       }),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  final newest = DateTime(2026, 12, 2, 9).millisecondsSinceEpoch;
+  final range = {
+    'computedAt': now,
+    'disc': {
+      'n': 1412,
+      'newest': newest,
+      'p50Km': 3.7,
+      'p80Km': 9.2,
+      'p95Km': 21.4,
+      'maxKm': 55.0,
+      'bySnr': {
+        'strong': {'n': 120, 'p50Km': 1.1, 'p80Km': 2.4},
+      },
+    },
+    'firstHop': {
+      'n': 2310,
+      'newest': newest,
+      'p50Km': 4.4,
+      'p80Km': 11.0,
+      'p95Km': 26.0,
+      'maxKm': 61.0,
+    },
+  };
+
+  testWidgets('shows the discovery range in metric', (tester) async {
+    await pumpNode(tester, node({'fetchedAt': now, 'range': range}));
+    expect(find.text('Range'), findsOneWidget);
+    expect(
+      find.text(
+        'Hears mobiles to about 9.2 km (80% of 1,412 discovery pings), '
+        'half within 3.7 km',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Newest sample 2026-12-02'), findsOneWidget);
+    expect(find.textContaining('wardriving'), findsNothing);
+    expect(find.textContaining('21.4'), findsNothing);
+    expect(find.textContaining('55'), findsNothing);
+  });
+
+  testWidgets('shows the range in miles on an imperial instance', (
+    tester,
+  ) async {
+    await pumpNode(
+      tester,
+      node({'fetchedAt': now, 'range': range}),
+      info: {
+        'display': {'distanceUnit': 'imperial'},
+      },
+    );
+    expect(
+      find.text(
+        'Hears mobiles to about 5.7 mi (80% of 1,412 discovery pings), '
+        'half within 2.3 mi',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('falls back to first hop pings without discovery', (
+    tester,
+  ) async {
+    await pumpNode(
+      tester,
+      node({
+        'fetchedAt': now,
+        'range': {
+          'firstHop': {'n': 2310, 'p50Km': 4.4, 'p80Km': 11.0},
+        },
+      }),
+    );
+    expect(
+      find.text(
+        'Hears mobiles to about 11 km (80% of 2,310 wardriving pings), '
+        'half within 4.4 km',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Newest sample'), findsNothing);
+  });
+
+  testWidgets('no Range row without a usable range', (tester) async {
+    for (final extra in <Map<String, dynamic>>[
+      {},
+      {'range': <String, dynamic>{}},
+      {
+        'range': {'computedAt': now},
+      },
+    ]) {
+      await pumpNode(
+        tester,
+        node({
+          'fetchedAt': now,
+          'site': {'hardware': 'RAK4631'},
+          ...extra,
+        }),
+      );
+      expect(find.text('RAK4631'), findsOneWidget);
+      expect(find.text('Range'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('range parses both sample sets', () {
+    final parsed = MeshMapperRange.parse(range)!;
+    expect(parsed.disc!.n, 1412);
+    expect(parsed.disc!.p50Km, 3.7);
+    expect(parsed.disc!.p80Km, 9.2);
+    expect(parsed.disc!.newest, newest);
+    expect(parsed.firstHop!.n, 2310);
+    expect(parsed.firstHop!.p80Km, 11.0);
+  });
+
+  test('a malformed range parses to null', () {
+    expect(MeshMapperRange.parse(null), isNull);
+    expect(MeshMapperRange.parse('far'), isNull);
+    expect(MeshMapperRange.parse([1, 2]), isNull);
+    expect(MeshMapperRange.parse(<String, dynamic>{}), isNull);
+    expect(MeshMapperRange.parse({'disc': 'far', 'firstHop': 7}), isNull);
+    expect(
+      MeshMapperRange.parse({
+        'disc': {'n': '412', 'p50Km': '3.7', 'p80Km': '9.2'},
+        'firstHop': {'n': 10, 'p50Km': 4.4},
+      }),
+      isNull,
+    );
+    expect(
+      MeshMapperRange.parse({
+        'disc': {'n': 0, 'p50Km': 0, 'p80Km': 0},
+      }),
+      isNull,
+    );
+  });
+
+  test('a bad block or date does not hide the good one', () {
+    final parsed = MeshMapperRange.parse({
+      'disc': {'n': 'many', 'p50Km': 3.7, 'p80Km': 9.2},
+      'firstHop': {'n': 10, 'newest': 'today', 'p50Km': 4.4, 'p80Km': 11},
+    })!;
+    expect(parsed.disc, isNull);
+    expect(parsed.firstHop!.n, 10);
+    expect(parsed.firstHop!.newest, isNull);
   });
 
   test('heights keep at most one decimal in the active language', () {

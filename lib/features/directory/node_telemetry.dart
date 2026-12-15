@@ -12,6 +12,7 @@ import '../atlas/atlas.dart' show hourMs;
 import 'directory_widgets.dart';
 import 'foreign_source.dart';
 import 'node_chips.dart';
+import 'poll_access.dart';
 import 'telemetry_request.dart';
 
 const _ranges = {'24h': '24h', '7d': '168h', '30d': '720h'};
@@ -348,7 +349,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
     }
   }
 
-  Widget _request({bool standalone = false}) {
+  Widget _request({bool standalone = false, String? pollerShown}) {
     final account = widget.account;
     if (account == null) return const SizedBox.shrink();
     return TelemetryRequestBlock(
@@ -360,6 +361,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       onOpen: widget.onOpen,
       standalone: standalone,
       foreignKnown: foreignReporters(polling).isNotEmpty,
+      pollerShown: pollerShown,
     );
   }
 
@@ -393,7 +395,19 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
       return null;
     }
     final colors = BeaconColors.of(context);
-    final bucketMs = _intervalMs[_ranges[range]]!;
+    final bucketMs =
+        _intervalMs[telemetry['range']] ?? _intervalMs[_ranges[range]]!;
+    // A slower poll can skip hourly buckets. A reading without a particular field must still break that line.
+    final bridges = <(double, double)>{};
+    if (bucketMs == hourMs) {
+      for (var i = 1; i < points.length; i++) {
+        final from = number(points[i - 1]['t']), to = number(points[i]['t']);
+        if (from == null || to == null) continue;
+        if (to - from == 2 * hourMs || to - from == 3 * hourMs) {
+          bridges.add((from, to));
+        }
+      }
+    }
     bool has(String key) => points.any((p) => number(p[key]) != null);
     // Readings come hours apart, so a lone point needs its dot to be seen.
     Widget chart(
@@ -408,6 +422,8 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
         unit: unit,
         showSingleSeriesToggle: false,
         showDots: true,
+        bridgeGaps: bridges.isNotEmpty,
+        bridgeSpans: bridges,
         series: series,
       ),
     );
@@ -573,12 +589,18 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
                       style: TextStyle(fontSize: 12, color: colors.muted),
                     ),
                   ),
+                  if (accessChip(poller, colors) case final chip?) ...[
+                    const SizedBox(width: 8),
+                    chip,
+                  ],
                   if (poller.isNotEmpty)
                     const Icon(Icons.chevron_right, size: 16),
                 ],
               ),
             ),
           ),
+        // Only the elected poller: a standby's access says nothing of these readings.
+        if (pollAccess(poller) == 'guest') GrantHint(poller: poller),
         // Asked for by the owner: a repeater polled twice should say so.
         if (poller.isNotEmpty && foreign.isNotEmpty)
           Align(
@@ -590,7 +612,7 @@ class _NodeTelemetrySectionState extends State<NodeTelemetrySection> {
           ),
         if (foreign.isNotEmpty)
           ..._alsoReported(foreign, colors, also: poller.isNotEmpty),
-        _request(),
+        _request(pollerShown: poller.isEmpty ? null : name),
       ],
     );
   }

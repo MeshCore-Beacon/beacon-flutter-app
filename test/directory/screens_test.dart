@@ -588,6 +588,56 @@ void main() {
     expect(find.text('Old instance node'), findsNothing);
   });
 
+  testWidgets('trace cards show only reached hops, including zero dB', (
+    tester,
+  ) async {
+    final api = ApiClient(
+      Uri.parse('https://test.invalid'),
+      client: MockClient((r) async {
+        if (!r.url.path.endsWith('/traces')) return http.Response('[]', 200);
+        return http.Response(
+          jsonEncode([
+            {
+              'traceTag': '3f2a11c0',
+              'traceType': 'TRACE',
+              'pathHashes': ['a1', 'b2', 'c3'],
+              'snrValues': [0, -2],
+            },
+            {
+              'traceTag': '2311cc00',
+              'traceType': 'PING',
+              'pathHashes': ['d4'],
+              'snrValues': [],
+            },
+          ]),
+          200,
+        );
+      }),
+    );
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DirectoryScreen(
+            kind: 'traces',
+            api: api,
+            region: const {},
+            onOpen: (kind, id) => opened = '$kind/$id',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('A1'), findsOneWidget);
+    expect(find.text('0 dB'), findsOneWidget);
+    expect(find.text('B2'), findsOneWidget);
+    expect(find.text('C3'), findsNothing);
+    expect(find.text('2311CC00'), findsOneWidget);
+    expect(find.text('D4'), findsNothing);
+    await tester.tap(find.text('3F2A11C0'));
+    expect(opened, 'trace/3f2a11c0');
+  });
+
   testWidgets('trace detail reloads when socket reconnect emits refresh', (
     tester,
   ) async {

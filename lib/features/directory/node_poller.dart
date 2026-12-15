@@ -7,6 +7,7 @@ import '../atlas/atlas_widgets.dart' show formatCount;
 import 'directory_widgets.dart';
 import 'foreign_source.dart';
 import 'node_chips.dart';
+import 'poll_access.dart';
 
 const _mono = 'JetBrainsMono';
 
@@ -126,6 +127,76 @@ class NodePollerSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BeaconColors.of(context);
+    final body = _body(colors);
+    if (data['signalMissing'] != true) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_signalMissing(colors), body],
+    );
+  }
+
+  /// Why this observer is only a backup poller: its feed carries no SNR or RSSI.
+  Widget _signalMissing(BeaconColors colors) {
+    final brokers = [
+      for (final b
+          in data['strippingBrokers'] is List
+              ? data['strippingBrokers'] as List
+              : const [])
+        if (textOf(b).isNotEmpty) textOf(b),
+    ];
+    // Only a claim made for this server takes part in its election.
+    final elected =
+        data['claim'] is Map && object(data['claim'])['foreign'] != true;
+    final style = TextStyle(fontSize: 12, height: 1.35, color: colors.normal);
+    return Container(
+      key: const ValueKey('poller-signal-missing'),
+      margin: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: .08),
+        border: Border.all(color: colors.warning.withValues(alpha: .45)),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 16, color: colors.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  trKey('signalStripping.pollerTitle'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.warning,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  brokers.isEmpty
+                      ? trKey('signalStripping.pollerNoNames')
+                      : _fill('signalStripping.pollerBrokers', {
+                          'count': brokers.length,
+                          'brokers': brokers.join(', '),
+                        }),
+                  style: style,
+                ),
+                if (elected) ...[
+                  const SizedBox(height: 4),
+                  Text(trKey('signalStripping.pollerBackup'), style: style),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(BeaconColors colors) {
     final claim = data['claim'] is Map ? object(data['claim']) : null;
     final foreignReadings = (number(data['foreignReadings24h']) ?? 0).round();
     if (isLocalPollerAnswer(data)) return _local(colors, foreignReadings);
@@ -155,6 +226,7 @@ class NodePollerSection extends StatelessWidget {
       children: [
         section(trKey('nodePoller.slots'), [
           ..._summary(claim, stale, colors, badges),
+          PollerKey(data: data),
         ]),
         section(trKey('nodePoller.targets'), [
           if (targets.isEmpty)
@@ -503,8 +575,28 @@ class NodePollerSection extends StatelessWidget {
     );
   }
 
+  /// An origin tag read off the newest signed reading; a tap says so.
+  Widget _readingOrigin(Widget tag, String label) {
+    final text = trKey('pollerOrigin.fromReading');
+    return Tooltip(
+      key: const ValueKey('origin-from-reading'),
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        hint: text,
+        excludeSemantics: true,
+        child: tag,
+      ),
+    );
+  }
+
   // A foreign claim's targets are all unassigned here, so the role tag is left off.
-  // [local] also drops what only a claim tells: origin, last reply, SNR, evidence.
+  // [local] also drops what only a claim tells: last reply, SNR, evidence.
   Widget _card(
     Json t,
     BeaconColors colors,
@@ -525,11 +617,35 @@ class NodePollerSection extends StatelessWidget {
     final name = textOf(t['name']);
     final nodeId = textOf(t['nodeId']);
     final open = onOpenNode;
-    final requested = t['requested'] == true;
+    // A claim made for another server, or no claim, says nothing of origin here.
+    final fromReading = foreign || local;
+    final requested = fromReading
+        ? t['latestReadingRequested']
+        : t['requested'] == true;
+    final originLabel = switch (requested) {
+      true => trKey('nodePoller.originRequested'),
+      false => trKey('nodePoller.originOwn'),
+      _ => null,
+    };
+    final origin = originLabel == null
+        ? null
+        : requested == true
+        ? _tag(
+            originLabel,
+            colors.primary,
+            fill: colors.primary.withValues(alpha: .1),
+          )
+        : _tag(
+            originLabel,
+            colors.normal,
+            fill: colors.muted.withValues(alpha: .12),
+          );
     final role = textOf(t['role']);
     final state = _state(t, colors);
     final snr = number(t['claimedSnr']);
     final evidence = (number(t['evidenceCount']) ?? 0).round();
+    // Adverts heard on a feed that strips signal data come with no SNR.
+    final evidenceSnr = number(t['evidenceSnr']);
     final signal = snr == null
         ? colors.normal
         : snr >= 10
@@ -622,20 +738,10 @@ class NodePollerSection extends StatelessWidget {
                     spacing: 4,
                     runSpacing: 4,
                     children: [
-                      if (local)
-                        ...const <Widget>[]
-                      else if (requested)
-                        _tag(
-                          trKey('nodePoller.originRequested'),
-                          colors.primary,
-                          fill: colors.primary.withValues(alpha: .1),
-                        )
-                      else
-                        _tag(
-                          trKey('nodePoller.originOwn'),
-                          colors.normal,
-                          fill: colors.muted.withValues(alpha: .12),
-                        ),
+                      if (origin != null)
+                        fromReading
+                            ? _readingOrigin(origin, originLabel!)
+                            : origin,
                       if (!foreign)
                         switch (role) {
                           'poller' => _tag(
@@ -710,15 +816,42 @@ class NodePollerSection extends StatelessWidget {
                 ago(trKey('nodePoller.reading'), t['latestReadingAt']),
               ],
             ),
+            // Servers that do not report access leave the key out.
+            if (t.containsKey('access'))
+              Padding(
+                key: const ValueKey('target-access'),
+                padding: const EdgeInsets.only(top: 7),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${trKey('pollAccess.access')} ',
+                        style: TextStyle(color: colors.dim),
+                      ),
+                      TextSpan(
+                        text: accessLabel(t),
+                        style: TextStyle(color: accessColor(t, colors)),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontFamily: _mono, fontSize: 11),
+                ),
+              ),
             if (!local) const SizedBox(height: 7),
             if (!local)
               Text(
-                evidence > 0
-                    ? _fill('nodePoller.evidence', {
+                evidence == 0
+                    ? trKey('nodePoller.noEvidence')
+                    : evidenceSnr == null
+                    ? _fill('signalStripping.heardNoSignal', {
                         'count': evidence,
-                        'snr': _snr(t['evidenceSnr']),
                       })
-                    : trKey('nodePoller.noEvidence'),
+                    : _fill('nodePoller.evidence', {
+                        'count': evidence,
+                        'snr': _snr(evidenceSnr),
+                      }),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

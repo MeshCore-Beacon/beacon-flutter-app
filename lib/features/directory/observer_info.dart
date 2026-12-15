@@ -21,9 +21,35 @@ String observerUptime(num seconds) {
 String groupedCount(num value) =>
     NumberFormat.decimalPattern(language).format(value);
 
+enum BrokerSignal { stale, strips, ok }
+
+/// Stale wins: a broker not heard for a day says nothing about its feed now.
+BrokerSignal brokerSignal(Json broker, int now) {
+  final seen = number(broker['lastSeenAt']);
+  if (seen == null || now - seen > 24 * 60 * 60 * 1000) {
+    return BrokerSignal.stale;
+  }
+  return broker['stripsSignal'] == true ? BrokerSignal.strips : BrokerSignal.ok;
+}
+
+/// Every broker that delivered a packet in the last day strips SNR and RSSI.
+/// Status messages alone do not count: they carry no signal data either way.
+bool observerLacksSignal(List<Json> brokers, int now) {
+  final delivering = [
+    for (final b in brokers)
+      if (number(b['lastPacketAt']) case final at?
+          when at > 0 && now - at <= 24 * 60 * 60 * 1000)
+        b['stripsSignal'] == true,
+  ];
+  return delivering.isNotEmpty && delivering.every((strips) => strips);
+}
+
 class ObserverInfo extends StatelessWidget {
-  const ObserverInfo({super.key, required this.data, this.summary});
+  const ObserverInfo({super.key, required this.data, this.summary, this.now});
   final Json data;
+
+  /// Epoch ms the broker ages count from; the clock when left out.
+  final int? now;
 
   /// `summary` from `/observers/{id}/activity`, for the window picked below.
   final Json? summary;
@@ -61,6 +87,69 @@ class ObserverInfo extends StatelessWidget {
         epoch(value)?.toLocal().toString() ?? tr('Unknown');
     final brokers = rows(data['brokers'])
       ..sort((a, b) => textOf(a['name']).compareTo(textOf(b['name'])));
+    final now = this.now ?? DateTime.now().millisecondsSinceEpoch;
+    // A tap opens it and it stays long enough to read.
+    Widget warn(String label, String text, Key key) => Tooltip(
+      key: key,
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        hint: text,
+        excludeSemantics: true,
+        child: Icon(Icons.error_outline, size: 15, color: beacon.warning),
+      ),
+    );
+    Widget brokerLine(Json broker) {
+      final name = textOf(broker['name']);
+      final signal = brokerSignal(broker, now);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(
+              Icons.circle,
+              key: ValueKey('broker-dot-$name'),
+              size: 7,
+              color: switch (signal) {
+                BrokerSignal.stale => beacon.danger,
+                BrokerSignal.strips => beacon.warning,
+                BrokerSignal.ok => beacon.success,
+              },
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Tooltip(
+                message:
+                    '${tr('Last seen')}: ${absolute(broker['lastSeenAt'])}\n${tr('Last packet')}: ${absolute(broker['lastPacketAt'])}',
+                child: Text(
+                  '$name  ${age(broker['lastSeenAt'])}',
+                  style: const TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+            if (signal == BrokerSignal.strips) ...[
+              const SizedBox(width: 6),
+              warn(
+                trKey('signalStripping.brokerLabel')
+                    .replaceAll('{{broker}}', name),
+                trKey('signalStripping.brokerExplain')
+                    .replaceAll('{{broker}}', name),
+                ValueKey('broker-strips-$name'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     Widget badge(String value, {String? hint}) => Tooltip(
       message: hint ?? value,
       child: Container(
@@ -184,6 +273,12 @@ class ObserverInfo extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (observerLacksSignal(brokers, now))
+                    warn(
+                      trKey('signalStripping.observerLabel'),
+                      trKey('signalStripping.observerExplain'),
+                      const ValueKey('observer-no-signal'),
+                    ),
                   if (textOf(data['iata']).isNotEmpty)
                     badge(textOf(data['iata']), hint: tr('Observer region')),
                 ],
@@ -244,23 +339,9 @@ class ObserverInfo extends StatelessWidget {
               if (brokers.isNotEmpty)
                 row(
                   'Brokers',
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 6,
-                    children: [
-                      for (final broker in brokers)
-                        Tooltip(
-                          message:
-                              '${tr('Last seen')}: ${absolute(broker['lastSeenAt'])}\n${tr('Last packet')}: ${absolute(broker['lastPacketAt'])}',
-                          child: Text(
-                            '${broker['name']}  ${age(broker['lastSeenAt'])}',
-                            style: const TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                    ],
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [for (final b in brokers) brokerLine(b)],
                   ),
                 ),
               if (data['firstSeen'] != null)

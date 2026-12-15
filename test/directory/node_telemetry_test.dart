@@ -10,6 +10,8 @@ import 'package:beacon/features/analytics/transforms.dart';
 import 'package:beacon/features/directory/directory.dart';
 import 'package:beacon/features/directory/node_chips.dart';
 import 'package:beacon/features/directory/node_telemetry.dart';
+import 'package:beacon/features/directory/poll_access.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -488,6 +490,46 @@ void main() {
       expect(charts.every((c) => c.showDots), isTrue);
     });
 
+    testWidgets('24h charts dash short gaps only between adjacent readings', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        telemetry: {
+          'polled': true,
+          'points': [
+            point(0, {'temperatureC': 0}),
+            point(3 * hour, {'temperatureC': 6}),
+            point(5 * hour, {'temperatureC': 8}),
+            point(6 * hour, {'temperatureC': 9}),
+            point(7 * hour),
+            point(8 * hour, {'temperatureC': 12}),
+            point(12 * hour, {'temperatureC': 13}),
+          ],
+        },
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(trKey('nodeTelemetry.range24h')).last);
+      await tester.pumpAndSettle();
+
+      final bars = tester
+          .widget<LineChart>(find.byType(LineChart))
+          .data
+          .lineBarsData;
+      final readings = bars.singleWhere((bar) => bar.dashArray == null);
+      expect(
+        [for (final s in readings.spots) s.isNull() ? null : s.y],
+        [0, null, 6, null, 8, 9, null, 12, null, 13],
+      );
+      final bridge = bars.singleWhere((bar) => bar.dashArray != null);
+      expect(bridge.dotData.show, isFalse);
+      expect(
+        [for (final s in bridge.spots.where((s) => s.isNotNull())) (s.x, s.y)],
+        [(0, 0), (3 * hour, 6), (3 * hour, 6), (5 * hour, 8)],
+      );
+    });
+
     testWidgets('a failure after a range change recovers on retry', (
       tester,
     ) async {
@@ -562,6 +604,185 @@ void main() {
       expect(find.text(trKey('nodeTelemetry.waiting')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('poll-line')));
       expect(opened, 'observer:obs-9');
+    });
+
+    const pollKey =
+        'ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34';
+    Map<String, dynamic> polledAs(Map<String, dynamic> more) => {
+      ...poller,
+      'poller': {'observerId': 'obs-9', 'name': 'HOWL V4.2', ...more},
+    };
+
+    /// Records what the section copies.
+    List<String> clipboard(WidgetTester tester) {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return copied;
+    }
+
+    testWidgets('no access chip or note when the poller says no access', (
+      tester,
+    ) async {
+      await pump(tester, telemetry: data(), pollingBody: poller);
+      expect(find.byKey(const ValueKey('chip-access-full')), findsNothing);
+      expect(find.byKey(const ValueKey('chip-access-base')), findsNothing);
+      expect(find.byType(GrantHint), findsNothing);
+    });
+
+    for (final access in ['read_only', 'read_write']) {
+      testWidgets('a $access poller shows Full telemetry and no note', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          telemetry: data(),
+          pollingBody: polledAs({
+            'access': access,
+            'pollKey': pollKey,
+            'pollKeyVerified': true,
+          }),
+        );
+        final chip = tester.widget<NodeChip>(
+          find.byKey(const ValueKey('chip-access-full')),
+        );
+        expect(chip.label, 'FULL TELEMETRY');
+        expect(find.byKey(const ValueKey('chip-access-base')), findsNothing);
+        expect(find.byType(GrantHint), findsNothing);
+      });
+    }
+
+    testWidgets('a guest poller shows Base telemetry and the grant command', (
+      tester,
+    ) async {
+      final copied = clipboard(tester);
+      await pump(
+        tester,
+        width: 375,
+        telemetry: data(),
+        pollingBody: polledAs({
+          'access': 'guest',
+          'pollKey': pollKey,
+          'pollKeyVerified': true,
+          'keyMode': 'own',
+        }),
+      );
+      expect(tester.takeException(), isNull);
+      final chip = tester.widget<NodeChip>(
+        find.byKey(const ValueKey('chip-access-base')),
+      );
+      expect(chip.label, 'BASE TELEMETRY');
+      expect(find.byKey(const ValueKey('grant-hint')), findsOneWidget);
+      expect(
+        find.textContaining('HOWL V4.2 polls this repeater as a guest'),
+        findsOneWidget,
+      );
+      expect(find.text('setperm $pollKey 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('grant-copy')));
+      await tester.pump();
+      expect(copied, ['setperm $pollKey 1']);
+
+      // The explanation stays folded until asked for.
+      expect(find.byKey(const ValueKey('grant-copy-undo')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('grant-what')));
+      await tester.pump();
+      for (final label in [
+        'Run by:',
+        'Gives:',
+        'It can then read:',
+        'It cannot:',
+        'Location:',
+        'Lasts:',
+      ]) {
+        expect(find.textContaining(label, findRichText: true), findsOneWidget);
+      }
+      await tester.ensureVisible(find.byKey(const ValueKey('grant-copy-undo')));
+      await tester.tap(find.byKey(const ValueKey('grant-copy-undo')));
+      await tester.pump();
+      expect(copied.last, 'setperm $pollKey 0');
+    });
+
+    for (final (name, more) in [
+      ('an unverified key', {'pollKey': pollKey}),
+      (
+        'a key marked unverified',
+        {'pollKey': pollKey, 'pollKeyVerified': false},
+      ),
+      ('no key', {'pollKeyVerified': true}),
+      ('a malformed key', {'pollKey': 'nope', 'pollKeyVerified': true}),
+    ]) {
+      testWidgets('a guest poller with $name gets no command', (tester) async {
+        await pump(
+          tester,
+          telemetry: data(),
+          pollingBody: polledAs({'access': 'guest', ...more}),
+        );
+        expect(find.byKey(const ValueKey('chip-access-base')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('grant-hint-unverified')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('has not proven its polling key yet'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('setperm'), findsNothing);
+        expect(find.byKey(const ValueKey('grant-copy')), findsNothing);
+      });
+    }
+
+    testWidgets('a standby as guest draws nothing', (tester) async {
+      await pump(
+        tester,
+        telemetry: data(),
+        pollingBody: {
+          ...poller,
+          'standbys': [
+            {
+              'observerId': 'obs-3',
+              'name': 'Two',
+              'rank': 1,
+              'access': 'guest',
+              'pollKey': pollKey,
+              'pollKeyVerified': true,
+            },
+          ],
+        },
+      );
+      expect(find.byKey(const ValueKey('chip-access-base')), findsNothing);
+      expect(find.byType(GrantHint), findsNothing);
+    });
+
+    testWidgets('the grant note is translated', (tester) async {
+      language = 'fr';
+      addTearDown(() => language = 'en');
+      await pump(
+        tester,
+        telemetry: data(),
+        pollingBody: polledAs({
+          'access': 'guest',
+          'pollKey': pollKey,
+          'pollKeyVerified': true,
+        }),
+      );
+      expect(find.text('TÉLÉMÉTRIE DE BASE'), findsOneWidget);
+      expect(
+        find.textContaining('HOWL V4.2 interroge ce répéteur'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the temperature chart follows the instance unit', (
