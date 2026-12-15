@@ -1422,6 +1422,8 @@ class _DirectoryScreenState extends State<DirectoryScreen>
     } else if (kind == 'traces') {
       final hashes = r['pathHashes'] is List ? r['pathHashes'] as List : [];
       final snrs = r['snrValues'] is List ? r['snrValues'] as List : [];
+      // The requested route may extend beyond the last measured hop.
+      final reached = hashes.take(snrs.length);
       content = [
         Row(
           children: [
@@ -1446,25 +1448,19 @@ class _DirectoryScreenState extends State<DirectoryScreen>
           '${trKey('traces.packetCount', count: (number(r['packetCount']) ?? 0).toInt())} · ${trKey('traces.iataCount', count: (number(r['iataCount']) ?? 0).toInt())}',
           color: muted,
         ),
-        if (hashes.isNotEmpty)
+        if (reached.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 7),
             child: Wrap(
               spacing: 7,
               runSpacing: 5,
-              children: hashes.indexed
+              children: reached.indexed
                   .map(
                     (e) => Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         line('${e.$2}'.toUpperCase()),
-                        line(
-                          e.$1 < snrs.length
-                              ? '${snrs[e.$1]} dB'
-                              : tr('Unknown'),
-                          color: muted,
-                          size: 10,
-                        ),
+                        line('${snrs[e.$1]} dB', color: muted, size: 10),
                       ],
                     ),
                   )
