@@ -1,5 +1,7 @@
-New in 2.3.4
-- Sensors: repeaters with extra sensors show humidity, pressure, air quality, voltage, current and power, as charts on the node and as new Atlas tiles.
-- Alerts work on any repeater that sends telemetry, plus a new Telemetry stopped alert. Gone quiet offers 3 and 6 hours on every radio.
-- Atlas fills wide screens, and each Telemetry card says when its last reading was.
-- Local pollers are tagged.
+New in 2.3.5
+- Open a repeater to see how far away it has heard mobile radios, based on MeshMapper reports.
+- See which sensors a poller can read and how to grant it read-only access. Signed readings can also show whether someone requested the poll.
+- Observer details flag brokers that leave out signal strength.
+- Trace cards now show only the hops reached. Open a trace to see the full planned route.
+- Dashed lines connect readings two or three hours apart on 24-hour repeater charts. Longer gaps stay open.
+- The top advertisers list now respects the opt-out symbol in node names.
