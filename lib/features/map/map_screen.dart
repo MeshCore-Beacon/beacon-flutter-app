@@ -104,7 +104,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _terrain = p.getBool('beacon-map-terrain') ?? false;
       _telemetry = p.getString('beacon-map-telemetry') == 'on';
     });
-    if (_showBorders) unawaited(_loadBorders());
+    // The pending node load will request borders once the area list is ready.
+    if (_showBorders && !_loading) unawaited(_loadBorders());
     _syncTelemetry();
   }
 
@@ -303,8 +304,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     return '$raw'.split(',').where((s) => s.isNotEmpty).toList();
   }
 
+  int _borderRequest = 0;
+
   Future<void> _loadBorders() async {
     final gen = _generation;
+    final request = ++_borderRequest;
+    bool current() =>
+        _current(gen) && _showBorders && request == _borderRequest;
     try {
       final codes = _codes ?? _airports.map((a) => textOf(a['iata'])).toList();
       final output = <Map<String, dynamic>>[];
@@ -312,12 +318,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         final b = object(
           await widget.api.get('/iatas/${Uri.encodeComponent(code)}/border'),
         );
-        if (!_current(gen)) return;
+        if (!current()) return;
         if (b['type'] == 'Feature') output.add(b);
       }
-      if (_current(gen)) setState(() => _borders = output);
+      if (current()) setState(() => _borders = output);
     } catch (e) {
-      if (_current(gen)) setState(() => _error = '${tr('Area borders')}: $e');
+      if (current()) setState(() => _error = '${tr('Area borders')}: $e');
     }
   }
 
@@ -735,7 +741,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               _showBorders ? 'on' : 'off',
                               (v) {
                                 _showBorders = v == 'on';
-                                if (_showBorders) _loadBorders();
+                                if (_showBorders && !_loading) {
+                                  unawaited(_loadBorders());
+                                }
                               },
                             ),
                             _choices(

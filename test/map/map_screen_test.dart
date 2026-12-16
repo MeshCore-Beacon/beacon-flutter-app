@@ -72,6 +72,55 @@ void main() {
   setUp(BeaconTheme.load);
   pollerTests();
 
+  testWidgets('area borders load once and stop when switched off', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'beacon-map-settings-open': true,
+      'beacon-map-borders': true,
+    });
+    final first = Completer<http.Response>();
+    final reads = <String>[];
+    final api = ApiClient(
+      Uri.parse('https://beacon.example.com'),
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/border')) {
+          reads.add(r.url.pathSegments[r.url.pathSegments.length - 2]);
+          if (reads.length == 1) return first.future;
+          return http.Response('{"type":"Feature"}', 200);
+        }
+        return http.Response(
+          r.url.path.endsWith('/iatas') ? '[]' : '{"items":[],"hasMore":false}',
+          200,
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeaconTheme.all.first.data,
+        home: Scaffold(
+          body: MapScreen(
+            api: api,
+            region: const {'iatas': 'YKF,YYZ'},
+            onOpen: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, ['YKF']);
+    chip(tester, 'Area Borders', 'Off').onSelected!(true);
+    await tester.pump();
+    first.complete(http.Response('{"type":"Feature"}', 200));
+    await tester.pumpAndSettle();
+    expect(reads, ['YKF']);
+    chip(tester, 'Area Borders', 'On').onSelected!(true);
+    await tester.pumpAndSettle();
+    // The API client reuses the first border from its cache.
+    expect(reads, ['YKF', 'YYZ']);
+    await unmount(tester, api);
+  });
+
   // One test: the plugin's failed dispose leaks pointer routes into the next.
   testWidgets(
     'Live Map overrides clustering and all-node lines, saved prefs kept',
