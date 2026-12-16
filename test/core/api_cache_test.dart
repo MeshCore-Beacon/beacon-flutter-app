@@ -23,6 +23,60 @@ void main() {
     api.close();
   });
   test(
+    'live patches respect the cache budget without renewing the page',
+    () async {
+      var now = DateTime.utc(2026);
+      var calls = 0;
+      final api = ApiClient(
+        Uri.parse('https://host'),
+        now: () => now,
+        client: MockClient((r) async {
+          calls++;
+          if (r.url.path.endsWith('/nodes')) {
+            return http.Response('[{"id":"a","name":"old"}]', 200);
+          }
+          return http.Response(jsonEncode('x' * (8 * 1024 * 1024 - 100)), 200);
+        }),
+      );
+      addTearDown(api.close);
+      await api.getCached('/history');
+      await api.getCached('/nodes');
+      expect(api.peekCache('/history'), isNotNull);
+      now = now.add(const Duration(seconds: 25));
+      api.handleLiveEvent({
+        'event': 'nodeUpdate',
+        'data': {'nodeId': 'a', 'name': 'n' * 120},
+      });
+      expect(api.peekCache('/history') == null, isTrue);
+      expect((await api.getCached('/nodes'))[0]['name'], 'n' * 120);
+      expect(calls, 2);
+      now = now.add(const Duration(seconds: 6));
+      expect((await api.getCached('/nodes'))[0]['name'], 'old');
+      expect(calls, 3);
+    },
+  );
+
+  test('an oversized live list cannot evict unrelated cached data', () async {
+    final api = ApiClient(
+      Uri.parse('https://host'),
+      client: MockClient(
+        (r) async => http.Response(
+          r.url.path.endsWith('/observers') ? '[{"id":"a"}]' : '{}',
+          200,
+        ),
+      ),
+    );
+    addTearDown(api.close);
+    await api.getCached('/regions');
+    await api.getCached('/observers');
+    api.handleLiveEvent({
+      'event': 'observerStatus',
+      'data': {'observerId': 'a', 'name': 'x' * (8 * 1024 * 1024)},
+    });
+    expect(api.peekCache('/observers') == null, isTrue);
+    expect(api.peekCache('/regions'), isNotNull);
+  });
+  test(
     'cache evicts oldest entries rather than growing without bound',
     () async {
       var calls = 0;

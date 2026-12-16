@@ -173,6 +173,7 @@ class ApiClient {
   final _cache = <String, _CachedResponse>{};
   final _pending = <String, Future<dynamic>>{};
   final _cacheTokens = <String, Object>{};
+  static const _maxCacheChars = 8 * 1024 * 1024;
   int _cacheBytes = 0;
   final Uri base;
   final http.Client _client;
@@ -276,10 +277,14 @@ class ApiClient {
   void _store(String key, String path, String body) {
     _cacheBytes -= _cache.remove(key)?.body.length ?? 0;
     // Bound both entry count and encoded character storage for large map datasets.
-    if (body.length > 8 * 1024 * 1024) return;
+    if (body.length > _maxCacheChars) return;
     _cache[key] = _CachedResponse(path, body, _now());
     _cacheBytes += body.length;
-    while (_cache.length > 256 || _cacheBytes > 8 * 1024 * 1024) {
+    _trimCache();
+  }
+
+  void _trimCache() {
+    while (_cache.length > 256 || _cacheBytes > _maxCacheChars) {
       final evicted = _cache.keys.first;
       _cacheBytes -= _cache.remove(evicted)!.body.length;
       // Body eviction must not lose the policy owner of a valid shared read.
@@ -377,9 +382,15 @@ class ApiClient {
       list[index] = {...list[index], ...patch, 'id': id};
       final updated = value is List ? list : {...object(value), 'items': list};
       final body = jsonEncode(updated);
+      if (body.length > _maxCacheChars) {
+        _cacheBytes -= _cache.remove(entry.key)!.body.length;
+        continue;
+      }
       _cacheBytes += body.length - entry.value.body.length;
       _cache[entry.key] = _CachedResponse(path, body, entry.value.saved);
     }
+    // Evict after walking the snapshot so later patches cannot revive evicted pages.
+    _trimCache();
     if (!found) {
       invalidateCache(prefix: path);
     } else {
