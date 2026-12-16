@@ -9,6 +9,90 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('polling starts, changes cadence and stops on a reused chart', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var reads = 0;
+    final api = ApiClient(
+      Uri.parse('https://example.test'),
+      client: MockClient((r) async => http.Response('[${++reads}]', 200)),
+    );
+    addTearDown(api.close);
+    Future<void> show(Duration? interval) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatsQuery(
+              api: api,
+              path: '/stats/example',
+              pollInterval: interval,
+              builder: (v) => Text('Chart $v'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(null);
+    expect(reads, 1);
+    await show(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    expect(reads, 2);
+    await show(const Duration(minutes: 2));
+    await tester.pump(const Duration(minutes: 1));
+    expect(reads, 2);
+    await tester.pump(const Duration(minutes: 1));
+    expect(reads, 3);
+    await show(null);
+    await tester.pump(const Duration(minutes: 3));
+    expect(reads, 3);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('polling respects a busy server retry and resumes afterwards', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var reads = 0;
+    final api = ApiClient(
+      Uri.parse('https://example.test'),
+      client: MockClient((r) async {
+        reads++;
+        return reads == 1
+            ? http.Response('busy', 503, headers: {'retry-after': '5'})
+            : http.Response(reads == 2 ? '[1]' : '[2]', 200);
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatsQuery(
+            api: api,
+            path: '/stats/example',
+            pollInterval: const Duration(seconds: 2),
+            builder: (v) => Text('Chart $v'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(reads, 1);
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.text('Chart [1]'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(reads, 3);
+    expect(find.text('Chart [2]'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'a cover or an inactive spell with nothing missed costs no read',
     (tester) async {
