@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:beacon/core/api.dart';
@@ -6,6 +7,43 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('a late 429 cannot shorten the active wait', () async {
+    var now = DateTime.utc(2026, 1, 1);
+    final pending = Completer<http.Response>();
+    var calls = 0;
+    http.Response limited(int seconds) =>
+        http.Response('{}', 429, headers: {'retry-after': seconds.toString()});
+    final api = ApiClient(
+      Uri.parse('https://test'),
+      now: () => now,
+      transientRetries: 0,
+      client: MockClient((request) async {
+        calls++;
+        if (calls == 1) return pending.future;
+        if (calls == 2) return limited(60);
+        return http.Response('{}', 200);
+      }),
+    );
+    addTearDown(api.close);
+    Matcher waits(int seconds) => throwsA(
+      isA<ApiException>()
+          .having((e) => e.status, 'status', 429)
+          .having((e) => e.retryAfter, 'retry', Duration(seconds: seconds)),
+    );
+    final first = api.get('/nodes');
+    await expectLater(api.get('/packets'), waits(60));
+    now = now.add(const Duration(seconds: 5));
+    pending.complete(limited(2));
+    await expectLater(first, waits(55));
+
+    now = now.add(const Duration(seconds: 54));
+    await expectLater(api.get('/observers'), waits(1));
+    expect(calls, 2);
+    now = now.add(const Duration(seconds: 1));
+    expect(await api.get('/observers'), isEmpty);
+    expect(calls, 3);
+  });
+
   test('encodes query values and preserves base prefixes', () async {
     final api = ApiClient(
       Uri.parse('https://host/beacon'),
