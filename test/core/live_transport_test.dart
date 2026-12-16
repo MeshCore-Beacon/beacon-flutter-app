@@ -50,6 +50,10 @@ void main() {
           received.add(m);
           if (m['type'] == 'subscribe') {
             socket.add(jsonEncode({'v': 1, 'type': 'subscribed'}));
+            socket.add('null');
+            socket.add('broken');
+            socket.add('{"v":1,"type":"pong"}');
+            socket.add('{"v":1,"type":"event","event":"nodeUpdate"}');
             socket.add(
               jsonEncode({
                 'v': 1,
