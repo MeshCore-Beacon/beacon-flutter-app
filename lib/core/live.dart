@@ -9,16 +9,19 @@ import 'json.dart';
 
 Json? decodeLiveEvent(String source) {
   try {
-    final message = object(jsonDecode(source));
-    if (message['v'] != 1 ||
-        message['type'] != 'event' ||
-        message['data'] is! Map) {
-      return null;
-    }
-    return message;
+    return _liveEvent(object(jsonDecode(source)));
   } catch (_) {
     return null;
   }
+}
+
+Json? _liveEvent(Json message) {
+  if (message['v'] != 1 ||
+      message['type'] != 'event' ||
+      message['data'] is! Map) {
+    return null;
+  }
+  return message;
 }
 
 class LiveConnection extends ChangeNotifier {
@@ -205,7 +208,7 @@ class LiveConnection extends ChangeNotifier {
           } else if (message['type'] == 'lagged') {
             _events.add({'type': 'refresh'});
           } else {
-            final event = decodeLiveEvent(raw);
+            final event = _liveEvent(message);
             if (event != null) _events.add(event);
           }
         },
