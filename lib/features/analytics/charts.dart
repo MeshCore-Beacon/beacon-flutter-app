@@ -171,16 +171,21 @@ class _StatsQueryState extends State<StatsQuery> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.pollInterval != null) {
-      timer = Timer.periodic(widget.pollInterval!, (_) {
-        if (!mounted || lastStatus == 404) return;
-        if (active) {
-          setState(() => load(fresh: true));
-        } else {
-          refreshPending = freshPending = true;
-        }
-      });
-    }
+    configurePolling();
+  }
+
+  void configurePolling() {
+    timer?.cancel();
+    final interval = widget.pollInterval;
+    if (interval == null) return;
+    timer = Timer.periodic(interval, (_) {
+      if (!mounted || lastStatus == 404) return;
+      if (!active) {
+        refreshPending = freshPending = true;
+      } else if (!busy) {
+        setState(() => load(fresh: true));
+      }
+    });
   }
 
   @override
@@ -269,6 +274,7 @@ class _StatsQueryState extends State<StatsQuery> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant StatsQuery old) {
     super.didUpdateWidget(old);
+    if (old.pollInterval != widget.pollInterval) configurePolling();
     if (old.api != widget.api ||
         old.path != widget.path ||
         old.params.toString() != widget.params.toString()) {
