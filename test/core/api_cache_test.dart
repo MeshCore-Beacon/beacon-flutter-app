@@ -371,6 +371,31 @@ void main() {
     },
   );
 
+  test('coalesced nested snapshots and cache stay independent', () async {
+    var calls = 0;
+    final api = ApiClient(
+      Uri.parse('https://host'),
+      client: MockClient((r) async {
+        calls++;
+        if (r.url.path.endsWith('/empty')) return http.Response('', 204);
+        return http.Response('{"items":[{"neighbors":["b"]}]}', 200);
+      }),
+    );
+    addTearDown(api.close);
+    final snapshots = await Future.wait([
+      api.get('/nodes'),
+      api.getCached('/nodes'),
+      api.getCached('/nodes'),
+    ]);
+    snapshots.first['items'][0]['neighbors'].clear();
+    snapshots[1]['items'].clear();
+    expect(snapshots.last['items'][0]['neighbors'], ['b']);
+    expect((await api.getCached('/nodes'))['items'][0]['neighbors'], ['b']);
+    expect(calls, 1);
+    expect(await api.getCached('/empty'), isNull);
+    expect(await api.getCached('/empty'), isNull);
+    expect(calls, 2);
+  });
   test('a live list patch leaves unrelated detail readers coalesced', () async {
     var calls = 0;
     final detail = Completer<http.Response>();
