@@ -461,8 +461,15 @@ class ApiClient {
         Duration? delay;
         final header = response.headers['retry-after'];
         if (response.statusCode == 429) {
-          delay = _retryAfter(header) ?? const Duration(seconds: 10);
-          _limitedUntil = _now().add(delay);
+          // Concurrent responses may arrive out of order. Keep the later deadline.
+          final now = _now();
+          final wait = _retryAfter(header) ?? const Duration(seconds: 10);
+          final until = now.add(wait);
+          final active = _limitedUntil;
+          _limitedUntil = active != null && active.isAfter(until)
+              ? active
+              : until;
+          delay = _limitedUntil!.difference(now);
         } else if (response.statusCode == 503) {
           // A busy 503 is per request, so it must not block other screens.
           // Like web, a 503 whose Retry-After can't be read is final.
