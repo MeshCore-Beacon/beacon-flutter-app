@@ -288,12 +288,16 @@ class ApiClient {
   }
 
   void invalidateCache({String? prefix}) {
-    _features = null;
-    _featuresUntil = null;
-    bool matches(String key) {
-      final path = Uri.parse(key).path;
-      final target = prefix == null ? null : uri(prefix).path;
-      return target == null || path == target || path.startsWith('$target/');
+    final target = prefix == null ? null : uri(prefix).path;
+    bool matchesPath(String path) =>
+        target == null || path == target || path.startsWith('$target/');
+    bool matches(String key) =>
+        target == null || matchesPath(Uri.parse(key).path);
+
+    // Live packet and channel invalidations must preserve the /info cooldown.
+    if (target == null || matchesPath(uri('/info').path)) {
+      _features = null;
+      _featuresUntil = null;
     }
 
     for (final key in _cache.keys.where(matches).toList()) {

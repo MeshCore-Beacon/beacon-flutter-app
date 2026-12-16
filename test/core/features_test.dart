@@ -223,6 +223,37 @@ void main() {
       expect((await api.features()).polling, false);
     });
 
+    for (final status in [404, 503]) {
+      test(
+        'live data keeps the /info $status cooldown until explicitly cleared',
+        () async {
+          var calls = 0;
+          final api = ApiClient(
+            Uri.parse('https://test.invalid/beacon-dev/'),
+            transientRetries: 0,
+            client: MockClient((r) async {
+              calls++;
+              return http.Response('{}', status);
+            }),
+          );
+          addTearDown(api.close);
+          await api.features();
+          api.handleLiveEvent({
+            'event': 'packetObservation',
+            'data': {'packetHash': 'abcd'},
+          });
+          api.handleLiveEvent({'event': 'channelMessage'});
+          api.invalidateCache(prefix: '/nodes');
+          await api.features();
+          expect(calls, 1);
+
+          api.invalidateCache(prefix: '/info');
+          await api.features();
+          expect(calls, 2);
+        },
+      );
+    }
+
     test('features() remembers a 404 for good', () async {
       var calls = 0;
       var now = DateTime(2026, 1, 1);
