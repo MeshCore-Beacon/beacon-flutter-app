@@ -171,7 +171,7 @@ class ApiClient {
   final Future<void> Function(Duration) _wait;
   final DateTime Function() _now;
   final _cache = <String, _CachedResponse>{};
-  final _pending = <String, Future<dynamic>>{};
+  final _pending = <String, Future<String>>{};
   final _cacheTokens = <String, Object>{};
   int _cacheBytes = 0;
   final Uri base;
@@ -261,11 +261,12 @@ class ApiClient {
     final key = _key(path, params);
     final token = _cacheTokens.putIfAbsent(key, Object.new);
     try {
-      final value = await _sharedGet(path, params);
+      final body = await _sharedGet(path, params);
       if (!_closed && identical(token, _cacheTokens[key])) {
-        _store(key, path, jsonEncode(value));
+        _store(key, path, body);
       }
-      return value;
+      // Each reader owns its mutable snapshot. Only the encoded body is shared.
+      return jsonDecode(body);
     } finally {
       if (!_cache.containsKey(key) && identical(token, _cacheTokens[key])) {
         _cacheTokens.remove(key);
@@ -402,7 +403,7 @@ class ApiClient {
       ? getCached(path, params, isCurrent)
       : _waitingOut(() => _readAndStore(path, params), isCurrent);
 
-  Future<dynamic> _sharedGet(String path, Map<String, dynamic> params) async {
+  Future<String> _sharedGet(String path, Map<String, dynamic> params) async {
     if (_closed) throw const ApiException('Connection changed.');
     final key = _key(path, params);
     var request = _pending[key];
@@ -411,15 +412,13 @@ class ApiClient {
       _pending[key] = request;
     }
     try {
-      final value = await request;
-      // Callers can merge live events without mutating other screens' snapshots.
-      return value == null ? null : jsonDecode(jsonEncode(value));
+      return await request;
     } finally {
       if (identical(_pending[key], request)) unawaited(_pending.remove(key));
     }
   }
 
-  Future<dynamic> _fetch(
+  Future<String> _fetch(
     String path, [
     Map<String, dynamic> params = const {},
   ]) async {
@@ -450,7 +449,7 @@ class ApiClient {
         _cacheTokens.remove(cacheKey);
         unawaited(_pending.remove(cacheKey));
       }
-      if (response.statusCode == 204) return null;
+      if (response.statusCode == 204) return 'null';
       dynamic body;
       try {
         body = jsonDecode(response.body);
@@ -484,7 +483,7 @@ class ApiClient {
           'This address did not return Beacon API data. Check the server URL.',
         );
       }
-      return body;
+      return jsonEncode(body);
     } on TimeoutException {
       throw const ApiException(
         'The server took too long to respond. Try again.',
