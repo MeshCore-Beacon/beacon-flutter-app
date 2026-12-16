@@ -1,7 +1,53 @@
+import 'dart:collection';
+
 import 'package:beacon/features/directory/paging.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('metadata cursors inspect no row fields', () {
+    var scans = 0;
+    final row = _CountingRow(() => scans++);
+    final items = List.filled(2000, row);
+    for (final kind in ['nodes', 'observers', 'channels']) {
+      expect(
+        nextDirectoryCursor(kind, {
+          'items': items,
+          'hasMore': true,
+          'nextPageCursor': 'after',
+        }, 2000),
+        {'pageCursor': 'after'},
+      );
+    }
+    expect(scans, 0);
+  });
+
+  test('cursor uses valid rows and the final valid tie breaker', () {
+    expect(
+      nextDirectoryCursor('traces', [
+        null,
+        {'traceTag': 'a', 'lastHeardAt': 10},
+        {'traceTag': 'b', 'lastHeardAt': 10},
+        false,
+      ], 2),
+      {'cursor': 10, 'cursorTag': 'b'},
+    );
+    expect(
+      nextDirectoryCursor('messages', [
+        null,
+        {'id': 1},
+      ], 2),
+      isEmpty,
+    );
+    expect(
+      nextDirectoryCursor('nodes', {
+        'items': [null, 4],
+        'hasMore': true,
+        'nextCursor': 3,
+      }, 2),
+      isEmpty,
+    );
+  });
+
   test(
     'route updates preserve order and distinguish regions with the same id',
     () {
@@ -146,4 +192,15 @@ void main() {
       isEmpty,
     );
   });
+}
+
+class _CountingRow extends MapView<String, dynamic> {
+  _CountingRow(this.onScan) : super({'id': 1});
+  final void Function() onScan;
+
+  @override
+  void forEach(void Function(String, dynamic) action) {
+    onScan();
+    super.forEach(action);
+  }
 }

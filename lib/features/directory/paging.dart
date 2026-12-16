@@ -27,10 +27,12 @@ Map<String, dynamic> nextDirectoryCursor(
   dynamic response,
   int limit,
 ) {
-  final items = directoryRows(response);
-  if (items.isEmpty || (response is Map && response['hasMore'] == false)) {
-    return {};
-  }
+  // Modern pages carry their boundary in metadata. Never clone all their rows here.
+  if (response is Map && response['hasMore'] == false) return {};
+  final items = response is Map ? response['items'] : response;
+  if (items is! List) return {};
+  final rows = items.whereType<Map>();
+  if (rows.isEmpty) return {};
   // /channels 400s on both; nodes and observers take both so a rollback still pages.
   if ({'nodes', 'observers'}.contains(kind) && response is Map) {
     return nextPageParams(Map<String, dynamic>.from(response));
@@ -44,8 +46,8 @@ Map<String, dynamic> nextDirectoryCursor(
       return {'cursor': response['nextCursor']};
     }
   }
-  if (items.length < limit) return {};
-  final last = items.last;
+  if (rows.length < limit) return {};
+  final last = rows.last;
   if (kind == 'routes') {
     return {'cursor': last['lastSeen'], 'cursorId': last['id']};
   }
