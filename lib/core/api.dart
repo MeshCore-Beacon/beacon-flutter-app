@@ -290,10 +290,17 @@ class ApiClient {
   void invalidateCache({String? prefix}) {
     _features = null;
     _featuresUntil = null;
+    // Keys come from uri() on this same client. Build the absolute prefix
+    // once per event and keep sibling hashes such as /packets/ab and /packets/abc distinct.
+    final target = prefix == null
+        ? null
+        : uri(prefix).removeFragment().toString().split('?').first;
     bool matches(String key) {
-      final path = Uri.parse(key).path;
-      final target = prefix == null ? null : uri(prefix).path;
-      return target == null || path == target || path.startsWith('$target/');
+      if (target == null) return true;
+      if (!key.startsWith(target)) return false;
+      if (key.length == target.length) return true;
+      final next = key[target.length];
+      return next == '/' || next == '?' || next == '#';
     }
 
     for (final key in _cache.keys.where(matches).toList()) {
