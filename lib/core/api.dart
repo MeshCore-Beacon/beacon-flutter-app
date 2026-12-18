@@ -290,24 +290,36 @@ class ApiClient {
   void invalidateCache({String? prefix}) {
     _features = null;
     _featuresUntil = null;
-    // Keys come from uri() on this same client. Build the absolute prefix
-    // once per event and keep sibling hashes such as /packets/ab and /packets/abc distinct.
-    final target = prefix == null
-        ? null
-        : uri(prefix).removeFragment().toString().split('?').first;
     bool matches(String key) {
-      if (target == null) return true;
-      if (!key.startsWith(target)) return false;
-      if (key.length == target.length) return true;
-      final next = key[target.length];
-      return next == '/' || next == '?' || next == '#';
+      final path = Uri.parse(key).path;
+      final target = prefix == null ? null : uri(prefix).path;
+      return target == null || path == target || path.startsWith('$target/');
     }
 
+    _evictWhere(matches);
+  }
+
+  void _evictWhere(bool Function(String) matches) {
     for (final key in _cache.keys.where(matches).toList()) {
       _cacheBytes -= _cache.remove(key)!.body.length;
     }
     _cacheTokens.removeWhere((key, _) => matches(key));
     _pending.removeWhere((key, _) => matches(key));
+  }
+
+  // A packet event targets one detail URL and its children. All keys come
+  // from this client, so compare the URL once built, without reparsing each key.
+  void _invalidatePacket(String hash) {
+    final target = uri('/packets/$hash')
+        .removeFragment()
+        .toString()
+        .split('?')
+        .first;
+    final query = '$target?';
+    final child = '$target/';
+    _evictWhere(
+      (key) => key == target || key.startsWith(query) || key.startsWith(child),
+    );
   }
 
   void handleLiveEvent(Json event) {
@@ -333,7 +345,7 @@ class ApiClient {
         invalidateCache(prefix: '/channels');
       case 'packetObservation':
         final hash = textOf(data['packetHash']);
-        if (hash.isNotEmpty) invalidateCache(prefix: '/packets/$hash');
+        if (hash.isNotEmpty) _invalidatePacket(hash);
     }
   }
 

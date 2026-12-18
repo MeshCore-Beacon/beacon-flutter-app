@@ -51,7 +51,10 @@ void main() {
     addTearDown(api.close);
     final first = api.getCached('/packets/a/path');
     await Future<void>.delayed(Duration.zero);
-    api.invalidateCache(prefix: '/packets/a');
+    api.handleLiveEvent({
+      'event': 'packetObservation',
+      'data': {'packetHash': 'a'},
+    });
     final second = api.getCached('/packets/a/path');
     old.complete(http.Response('{"fresh":false}', 200));
     expect((await first)['fresh'], isFalse);
