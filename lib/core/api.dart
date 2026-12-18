@@ -296,11 +296,30 @@ class ApiClient {
       return target == null || path == target || path.startsWith('$target/');
     }
 
+    _evictWhere(matches);
+  }
+
+  void _evictWhere(bool Function(String) matches) {
     for (final key in _cache.keys.where(matches).toList()) {
       _cacheBytes -= _cache.remove(key)!.body.length;
     }
     _cacheTokens.removeWhere((key, _) => matches(key));
     _pending.removeWhere((key, _) => matches(key));
+  }
+
+  // A packet event targets one detail URL and its children. All keys come
+  // from this client, so compare the URL once built, without reparsing each key.
+  void _invalidatePacket(String hash) {
+    final target = uri('/packets/$hash')
+        .removeFragment()
+        .toString()
+        .split('?')
+        .first;
+    final query = '$target?';
+    final child = '$target/';
+    _evictWhere(
+      (key) => key == target || key.startsWith(query) || key.startsWith(child),
+    );
   }
 
   void handleLiveEvent(Json event) {
@@ -326,7 +345,7 @@ class ApiClient {
         invalidateCache(prefix: '/channels');
       case 'packetObservation':
         final hash = textOf(data['packetHash']);
-        if (hash.isNotEmpty) invalidateCache(prefix: '/packets/$hash');
+        if (hash.isNotEmpty) _invalidatePacket(hash);
     }
   }
 
