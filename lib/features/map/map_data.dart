@@ -284,11 +284,18 @@ String neighborMode(String saved, {required bool live}) =>
 List<String> liveDotTypes(String filter) =>
     filter.isEmpty ? ['repeater', 'companion'] : [filter];
 
+// The animation queue already holds typed hop lists from flowNodes. Both
+// expiry and rendering only read them. Keep decoding for untyped input.
+List<Json> flowPathNodes(Json flow) {
+  final nodes = flow['nodes'];
+  return nodes is List<Json> ? nodes : rows(nodes);
+}
+
 Map<String, dynamic> flowFrame(List<Map<String, dynamic>> flows, int now) {
   final dots = <Map<String, dynamic>>[], trails = <Map<String, dynamic>>[];
   final lit = <String, Map<String, num>>{};
   for (final flow in flows) {
-    final ns = rows(flow['nodes']);
+    final ns = flowPathNodes(flow);
     if (ns.length < 2) continue;
     final start = number(flow['start']) ?? 0;
     final elapsed = now - start;
