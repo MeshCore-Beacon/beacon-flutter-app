@@ -205,7 +205,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _flows.removeWhere(
       (f) =>
           now - (number(f['start']) ?? 0) >
-          (rows(f['nodes']).length - 1) * 480 + 1000,
+          (flowPathNodes(f).length - 1) * 480 + 1000,
     );
     _canvas.currentState?.flow(flowFrame(_flows, now));
     if (_flows.isEmpty) {
