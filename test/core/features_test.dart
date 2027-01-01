@@ -119,15 +119,34 @@ void main() {
           'alerts': true,
           'alertChannels': {'email': false, 'push': true},
           'push': {
-            'server': 'https://push.meshcorebeacon.ca',
+            'server': 'https://push.mcbeacon.net',
             'pushId': 'inst_7f3k2m9qxa',
           },
         },
       });
       expect(f.alertEmail, false);
       expect(f.alertPush, true);
-      expect(f.push!.server, Uri.parse('https://push.meshcorebeacon.ca'));
+      expect(f.push!.server, Uri.parse('https://push.mcbeacon.net'));
       expect(f.push!.pushId, 'inst_7f3k2m9qxa');
+    });
+
+    test('older servers use the current relay and custom relays stay put', () {
+      for (final (url, expected) in [
+        ('https://push.meshcorebeacon.ca', 'https://push.mcbeacon.net'),
+        ('https://PUSH.MeshCoreBeacon.ca:443/', 'https://push.mcbeacon.net'),
+        ('https://push.mcbeacon.net/', 'https://push.mcbeacon.net'),
+        (
+          'https://push.meshcorebeacon.ca:8443',
+          'https://push.meshcorebeacon.ca:8443',
+        ),
+        ('https://relay.example', 'https://relay.example'),
+      ]) {
+        final info = PushServerInfo.fromJson({
+          'server': url,
+          'pushId': 'inst_a',
+        });
+        expect(info!.server, Uri.parse(expected));
+      }
     });
 
     test('missing channels read as off and no push server', () {

@@ -10,7 +10,7 @@ before opening a PR.
 
 Branches, the pull request flow, commit message format and the release process are the same
 for every Beacon repo and live in
-[beacon-docs/CONTRIBUTING.md](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/CONTRIBUTING.md).
+[the shared contributor guide](https://mcbeacon.net/project/contributing/).
 In short: open or comment on an issue first, branch from `dev`, keep each PR to one change,
 write conventional commit messages, and open the PR against `dev`. Running the app against a
 local beacon-server is described there too.
@@ -35,7 +35,7 @@ flutter run
 beacon-flutter-app is a client of [beacon-server](https://github.com/MeshCore-Beacon/beacon-server),
 which is the source of truth for every API, packet, and WebSocket shape.
 Dart models must mirror the
-[API contract](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/api-contract.md);
+[API contract](https://mcbeacon.net/reference/api-contract/);
 read it before guessing a payload shape.
 
 ---
@@ -66,7 +66,7 @@ read it before guessing a payload shape.
 
 - **Don't fight the OS.** Close the WebSocket when the app is backgrounded;
   on return, reopen, resubscribe and refresh the active screen over REST. See
-  [Mobile-specific concerns](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/api-contract.md#mobile-specific-concerns).
+  [Mobile-specific concerns](https://mcbeacon.net/reference/api-contract/#mobile-specific-concerns).
 - **Test on both platforms** when a change touches platform code, permissions,
   or lifecycle handling.
 
@@ -75,7 +75,7 @@ read it before guessing a payload shape.
 ## Releases
 
 The flow is in
-[Releases and versioning](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/releases.md#cutting-a-release).
+[Releases and versioning](https://mcbeacon.net/reference/releases/#cutting-a-release).
 The mobile-specific step is bumping `version` in `pubspec.yaml`.
 
 Store builds are made locally by a maintainer, not in CI:

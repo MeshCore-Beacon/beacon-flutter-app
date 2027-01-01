@@ -24,7 +24,7 @@ flutter run          # on a connected device or running emulator/simulator
 ```
 
 Running a beacon-server to point the app at is covered in the
-[shared contributor guide](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/CONTRIBUTING.md#running-the-full-stack-locally).
+[shared contributor guide](https://mcbeacon.net/project/contributing/#running-the-full-stack-locally).
 
 ### Commands
 
@@ -40,17 +40,17 @@ Running a beacon-server to point the app at is covered in the
 ## Architecture
 
 - **Same contract as web**: every REST, packet and WebSocket shape comes from
-  the [API contract](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/api-contract.md).
+  the [API contract](https://mcbeacon.net/reference/api-contract/).
 - **Foreground-only WebSocket**: iOS suspension and Android battery saver kill
   background sockets, so the app closes the WebSocket when backgrounded, then
   reopens, resubscribes and backfills over REST on return. See
-  [Mobile-specific concerns](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/api-contract.md#mobile-specific-concerns).
+  [Mobile-specific concerns](https://mcbeacon.net/reference/api-contract/#mobile-specific-concerns).
 
 ## Documentation
 
-- [API contract](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/api-contract.md): every REST, packet and WebSocket shape this app consumes
-- [High level design](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/docs/high-level-design.md)
-- [Contributing](CONTRIBUTING.md), and the [shared workflow](https://github.com/MeshCore-Beacon/beacon-docs/blob/main/CONTRIBUTING.md) for branches, commits and releases
+- [API contract](https://mcbeacon.net/reference/api-contract/): every REST, packet and WebSocket shape this app consumes
+- [High level design](https://mcbeacon.net/reference/high-level-design/)
+- [Contributing](CONTRIBUTING.md), and the [shared workflow](https://mcbeacon.net/project/contributing/) for branches, commits and releases
 
 ## Contributing
 

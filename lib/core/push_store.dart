@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'features.dart';
+
 /// Shared with the iOS Notification Service Extension (keychain-access-groups).
 const iosKeychainGroup = 'DQC6TNKG5P.meshcorebeacon.app.shared';
 
@@ -69,7 +71,7 @@ class PushEntry {
         k: json[k] is String ? json[k] as String : '',
     };
     if (v.values.any((e) => e.isEmpty)) return null;
-    final relay = Uri.tryParse(v['relay']!);
+    final relay = PushServerInfo.parseServer(v['relay']!);
     if (relay == null) return null;
     try {
       if (base64.decode(v['key']!).length != 32) return null;
