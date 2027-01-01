@@ -1,7 +1,3 @@
-New in 2.3.5
-- Open a repeater to see how far away it has heard mobile radios, based on MeshMapper reports.
-- See which sensors a poller can read and how to grant it read-only access. Signed readings can also show whether someone requested the poll.
-- Observer details flag brokers that leave out signal strength.
-- Trace cards now show only the hops reached. Open a trace to see the full planned route.
-- Dashed lines connect readings two or three hours apart on 24-hour repeater charts. Longer gaps stay open.
-- The top advertisers list now respects the opt-out symbol in node names.
+New in 2.3.6
+- Keep receiving push alerts when your Beacon server switches to the new push address. Your phone keeps its existing registration and notification settings.
+- Find help and the privacy policy at mcbeacon.net.

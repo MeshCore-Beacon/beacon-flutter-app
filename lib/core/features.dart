@@ -120,6 +120,19 @@ class PushServerInfo {
   final Uri server;
   final String pushId;
 
+  // The two official names share a database of device handles.
+  bool sharesHandlesWith(Uri relay) =>
+      server == relay || (_official(server) && _official(relay));
+
+  static bool _official(Uri uri) =>
+      uri.scheme == 'https' &&
+      !uri.hasPort &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment &&
+      (uri.path.isEmpty || uri.path == '/') &&
+      (uri.host == 'push.meshcorebeacon.ca' || uri.host == 'push.mcbeacon.net');
+
   /// Only https: the handle request carries this phone's FCM token.
   static PushServerInfo? fromJson(Object? json) {
     if (json is! Map) return null;

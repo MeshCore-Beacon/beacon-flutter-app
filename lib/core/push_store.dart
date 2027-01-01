@@ -40,16 +40,17 @@ class PushEntry {
 
   List<int> get keyBytes => base64.decode(key);
 
-  PushEntry copyWith({String? url, String? name, String? token}) => PushEntry(
-    pushId: pushId,
-    relay: relay,
-    handle: handle,
-    handleSecret: handleSecret,
-    key: key,
-    url: url ?? this.url,
-    name: name ?? this.name,
-    token: token ?? this.token,
-  );
+  PushEntry copyWith({Uri? relay, String? url, String? name, String? token}) =>
+      PushEntry(
+        pushId: pushId,
+        relay: relay ?? this.relay,
+        handle: handle,
+        handleSecret: handleSecret,
+        key: key,
+        url: url ?? this.url,
+        name: name ?? this.name,
+        token: token ?? this.token,
+      );
 
   Map<String, String> toJson() => {
     'pushId': pushId,
