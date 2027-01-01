@@ -130,22 +130,19 @@ void main() {
       expect(f.push!.pushId, 'inst_7f3k2m9qxa');
     });
 
-    test('older servers use the current relay and custom relays stay put', () {
-      for (final (url, expected) in [
-        ('https://push.meshcorebeacon.ca', 'https://push.mcbeacon.net'),
-        ('https://PUSH.MeshCoreBeacon.ca:443/', 'https://push.mcbeacon.net'),
-        ('https://push.mcbeacon.net/', 'https://push.mcbeacon.net'),
-        (
-          'https://push.meshcorebeacon.ca:8443',
-          'https://push.meshcorebeacon.ca:8443',
-        ),
-        ('https://relay.example', 'https://relay.example'),
+    test('keeps the push endpoint advertised by the server', () {
+      for (final url in [
+        'https://push.meshcorebeacon.ca',
+        'https://PUSH.MeshCoreBeacon.ca:443/',
+        'https://push.mcbeacon.net/',
+        'https://push.meshcorebeacon.ca:8443',
+        'https://relay.example',
       ]) {
         final info = PushServerInfo.fromJson({
           'server': url,
           'pushId': 'inst_a',
         });
-        expect(info!.server, Uri.parse(expected));
+        expect(info!.server, Uri.parse(url));
       }
     });
 

@@ -327,6 +327,37 @@ void main() {
       },
     );
 
+    test(
+      'an operator can switch official addresses without a new handle',
+      () async {
+        push.state = PushPermission.granted;
+        const previous = 'https://push.meshcorebeacon.ca';
+        const current = 'https://push.mcbeacon.net';
+        await store.write(stored(relay: previous, token: 'tok-0'));
+        for (final url in [previous, current, previous]) {
+          features = ServerFeatures.fromInfo({
+            'features': {
+              'alerts': true,
+              'push': {'server': url, 'pushId': 'inst_a'},
+            },
+          });
+          push.deviceToken = 'token-$url';
+          relaySeen.clear();
+          if (account.signedIn) {
+            await registration.refresh();
+          } else {
+            await signIn();
+          }
+          expect(relayCalls(), ['PUT /v1/handles/h_old']);
+          expect(relaySeen.single.url.origin, url);
+          final entry = (await store.read('inst_a'))!;
+          expect(entry.relay, Uri.parse(url));
+          expect(entry.handleSecret, 's_old');
+          expect(entry.keyBytes, List.filled(32, 3));
+        }
+      },
+    );
+
     test('a new push server gets a new handle and the old one stops', () async {
       push.state = PushPermission.granted;
       await store.write(stored(relay: 'https://old-push.example'));

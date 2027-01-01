@@ -378,8 +378,10 @@ class PushRegistration extends ChangeNotifier {
   ) async {
     final key = old?.key ?? hub.newKey();
     final environment = await client.apnsEnvironment();
-    if (old != null && old.relay == info.server) {
+    final reuse = old != null && info.sharesHandlesWith(old.relay);
+    if (reuse) {
       final current = old.copyWith(
+        relay: info.server,
         url: serverUrl,
         name: serverName(),
         token: token,
@@ -387,7 +389,7 @@ class PushRegistration extends ChangeNotifier {
       if (old.token == token) return current;
       try {
         await hub.relay.updateHandle(
-          old.relay,
+          info.server,
           old.handle,
           handleSecret: old.handleSecret,
           token: token,
@@ -405,7 +407,7 @@ class PushRegistration extends ChangeNotifier {
       token: token,
       apnsEnvironment: environment,
     );
-    if (old != null && old.relay != info.server) {
+    if (old != null && !reuse) {
       try {
         await hub.relay.deleteHandle(
           old.relay,

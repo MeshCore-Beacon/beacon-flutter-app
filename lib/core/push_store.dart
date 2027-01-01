@@ -2,8 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'features.dart';
-
 /// Shared with the iOS Notification Service Extension (keychain-access-groups).
 const iosKeychainGroup = 'DQC6TNKG5P.meshcorebeacon.app.shared';
 
@@ -42,16 +40,17 @@ class PushEntry {
 
   List<int> get keyBytes => base64.decode(key);
 
-  PushEntry copyWith({String? url, String? name, String? token}) => PushEntry(
-    pushId: pushId,
-    relay: relay,
-    handle: handle,
-    handleSecret: handleSecret,
-    key: key,
-    url: url ?? this.url,
-    name: name ?? this.name,
-    token: token ?? this.token,
-  );
+  PushEntry copyWith({Uri? relay, String? url, String? name, String? token}) =>
+      PushEntry(
+        pushId: pushId,
+        relay: relay ?? this.relay,
+        handle: handle,
+        handleSecret: handleSecret,
+        key: key,
+        url: url ?? this.url,
+        name: name ?? this.name,
+        token: token ?? this.token,
+      );
 
   Map<String, String> toJson() => {
     'pushId': pushId,
@@ -71,7 +70,7 @@ class PushEntry {
         k: json[k] is String ? json[k] as String : '',
     };
     if (v.values.any((e) => e.isEmpty)) return null;
-    final relay = PushServerInfo.parseServer(v['relay']!);
+    final relay = Uri.tryParse(v['relay']!);
     if (relay == null) return null;
     try {
       if (base64.decode(v['key']!).length != 32) return null;

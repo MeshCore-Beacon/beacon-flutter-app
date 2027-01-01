@@ -39,22 +39,16 @@ void main() {
       expect(await store.all(), hasLength(1));
     });
 
-    test(
-      'moves saved handles to the new relay without replacing credentials',
-      () async {
-        final saved = entry('inst_a').toJson();
-        FlutterSecureStorage.setMockInitialValues({
-          'beacon.push.inst_a': jsonEncode({
-            ...saved,
-            'relay': 'https://push.meshcorebeacon.ca',
-          }),
-        });
-        final store = SecurePushStore();
-        final expected = {...saved, 'relay': 'https://push.mcbeacon.net'};
-        expect((await store.read('inst_a'))!.toJson(), expected);
-        expect((await store.all()).single.toJson(), expected);
-      },
-    );
+    test('reading a saved handle preserves its relay address', () async {
+      final saved = entry('inst_a').toJson()
+        ..['relay'] = 'https://push.meshcorebeacon.ca';
+      FlutterSecureStorage.setMockInitialValues({
+        'beacon.push.inst_a': jsonEncode(saved),
+      });
+      final store = SecurePushStore();
+      expect((await store.read('inst_a'))!.toJson(), saved);
+      expect((await store.all()).single.toJson(), saved);
+    });
 
     test('other keys and damaged entries are skipped', () async {
       FlutterSecureStorage.setMockInitialValues({

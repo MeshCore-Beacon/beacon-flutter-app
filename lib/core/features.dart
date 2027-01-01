@@ -120,29 +120,25 @@ class PushServerInfo {
   final Uri server;
   final String pushId;
 
-  // Saved handles and older servers can refer to the same relay by its old name.
-  static Uri? parseServer(String value) {
-    final uri = Uri.tryParse(value);
-    if (uri != null &&
-        uri.scheme == 'https' &&
-        !uri.hasPort &&
-        uri.userInfo.isEmpty &&
-        !uri.hasQuery &&
-        !uri.hasFragment &&
-        (uri.path.isEmpty || uri.path == '/') &&
-        (uri.host == 'push.meshcorebeacon.ca' ||
-            uri.host == 'push.mcbeacon.net')) {
-      return Uri.https('push.mcbeacon.net');
-    }
-    return uri;
-  }
+  // The two official names share a database of device handles.
+  bool sharesHandlesWith(Uri relay) =>
+      server == relay || (_official(server) && _official(relay));
+
+  static bool _official(Uri uri) =>
+      uri.scheme == 'https' &&
+      !uri.hasPort &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment &&
+      (uri.path.isEmpty || uri.path == '/') &&
+      (uri.host == 'push.meshcorebeacon.ca' || uri.host == 'push.mcbeacon.net');
 
   /// Only https: the handle request carries this phone's FCM token.
   static PushServerInfo? fromJson(Object? json) {
     if (json is! Map) return null;
     final server = json['server'], id = json['pushId'];
     if (server is! String || id is! String || id.isEmpty) return null;
-    final uri = parseServer(server);
+    final uri = Uri.tryParse(server);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     return PushServerInfo(uri, id);
   }
